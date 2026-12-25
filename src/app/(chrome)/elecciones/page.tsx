@@ -1,28 +1,25 @@
 import type { Metadata } from "next";
-import {
-  elections,
-  electionResults,
-  getElectionResults,
-  getParty,
-  turnout,
-} from "@/data/elections";
+import Link from "next/link";
+import BarRows from "@/components/charts/BarRows";
+import ChartHeading from "@/components/charts/ChartHeading";
+import SplitBar from "@/components/charts/SplitBar";
+import EmbedButton from "@/components/embed/EmbedButton";
+import PastElection from "@/components/elections/PastElection";
+import ResultMap from "@/components/elections/ResultMap";
+import RunoffVotes, { runoffGap, runoffTurnout } from "@/components/elections/RunoffVotes";
+import WinnersTable from "@/components/elections/WinnersTable";
+import { visibleParts, voteParts, winnersOf, winsByParty } from "@/components/elections/results";
+import { PartyBadge } from "@/components/ui/Badge";
+import CatalogCredit from "@/components/ui/CatalogCredit";
+import DataTable from "@/components/ui/DataTable";
+import Fold from "@/components/ui/Fold";
+import { CONJUNTO_BALOTAJE_2024, CONJUNTO_ELECCIONES_2024, CONJUNTO_ELECCIONES_2025 } from "@/data/catalogo";
 import { balotaje2024Totales } from "@/data/elecciones-generadas";
 import { historicElections } from "@/data/elecciones-historicas";
-import { departments, montevideoMunicipalities } from "@/data/territories";
+import { getElection, getElectionResults, getParty, parties, turnout } from "@/data/elections";
+import { montevideoMunicipalities } from "@/data/territories";
+import { places } from "@/lib/data/charts";
 import { formatNumber } from "@/lib/format";
-import { PartyBadge } from "@/components/ui/Badge";
-import { CategoricalLegend } from "@/components/map/MapLegend";
-import ChoroplethMap from "@/components/map/ChoroplethMap";
-import PartyBars from "@/components/charts/PartyBars";
-import ShareButton from "@/components/share/ShareButton";
-import EmbedButton from "@/components/embed/EmbedButton";
-import CatalogCredit from "@/components/ui/CatalogCredit";
-import {
-  CONJUNTO_BALOTAJE_2024,
-  CONJUNTO_ELECCIONES_2024,
-  CONJUNTO_ELECCIONES_2025,
-} from "@/data/catalogo";
-import TableWrap from "@/components/ui/TableWrap";
 
 export const metadata: Metadata = {
   title: "¿Cómo votó Uruguay?",
@@ -30,514 +27,275 @@ export const metadata: Metadata = {
     "Resultados electorales de Uruguay: elección nacional 2024 por departamento, balotaje, departamentales y municipales 2025, e historia electoral desde 1984.",
 };
 
-const GRAY = "#8A8A8A";
-const partyColor = (partyId: string | null) => (partyId ? getParty(partyId)?.color ?? GRAY : GRAY);
+const turnoutOf = (id: string) => `Votó el ${formatNumber(turnout.find((t) => t.electionId === id)!.pct, 1)}% de los habilitados.`;
 
 export default function EleccionesPage() {
-  const nacional = getElectionResults("nacional-2024", "UY").sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
-  const balotaje = getElectionResults("balotaje-2024", "UY").sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0));
-  const presidenteElecto = balotaje.find((r) => r.winner);
-
-  const nacionalRows = nacional.map((r) => {
-    const p = getParty(r.partyId)!;
-    return { name: p.name, color: p.color, pct: r.pct ?? 0, votes: r.votes };
-  });
-  const sumaConocida = nacionalRows.reduce((s, r) => s + r.pct, 0);
-  const otros = Math.max(0, 100 - sumaConocida);
-
-  // Ganador de la primera vuelta 2024 en cada departamento (datos oficiales).
-  const dept2024 = departments.map((d) => {
-    const winner = electionResults.find(
-      (r) => r.electionId === "nacional-2024" && r.territoryId === d.id && r.winner
-    );
-    const party = winner ? getParty(winner.partyId) : undefined;
-    return { dept: d, winner, party };
-  });
-  const dept2024Entries = Object.fromEntries(
-    dept2024.map(({ dept, winner, party }) => [
-      dept.id,
-      {
-        fill: party?.color ?? "var(--color-line)",
-        label: dept.name,
-        sublabel: party
-          ? `${party.name}: ${formatNumber(winner?.pct ?? 0, 2)}% de los votos emitidos`
-          : "Sin datos",
-      },
-    ])
-  );
-  const dept2024Parties = [...new Map(
-    dept2024.filter((w) => w.party).map((w) => [w.party!.id, { color: w.party!.color, label: w.party!.name }])
-  ).values()];
-
-  const deptWinners = departments.map((d) => {
-    const winner = electionResults.find(
-      (r) => r.electionId === "departamental-2025" && r.territoryId === d.id && r.winner
-    );
-    const party = winner ? getParty(winner.partyId) : undefined;
-    return { dept: d, winner, party };
-  });
-  const deptEntries = Object.fromEntries(
-    deptWinners.map(({ dept, winner, party }) => [
-      dept.id,
-      {
-        fill: party?.color ?? "var(--color-line)",
-        label: dept.name,
-        sublabel: party
-          ? `${party.name} · ${winner?.electedName ?? ""} (${formatNumber(winner?.pct ?? 0, 1)}% de los válidos)`
-          : "Sin datos",
-      },
-    ])
-  );
-  const deptParties = [...new Map(
-    deptWinners.filter((w) => w.party).map((w) => [w.party!.id, { color: w.party!.color, label: w.party!.name }])
-  ).values()];
-
-  const muniWinners = montevideoMunicipalities.map((m) => {
-    const winner = electionResults.find(
-      (r) => r.electionId === "municipal-2025" && r.territoryId === m.id && r.winner
-    );
-    const party = winner ? getParty(winner.partyId) : undefined;
-    return { muni: m, winner, party };
-  });
-  const muniEntries = Object.fromEntries(
-    muniWinners.map(({ muni, winner, party }) => [
-      muni.id,
-      {
-        fill: party?.color ?? "var(--color-line)",
-        label: muni.name,
-        sublabel: party
-          ? `${party.name} · ${winner?.electedName ?? ""} (${formatNumber(winner?.pct ?? 0, 1)}% de los válidos)`
-          : "Sin datos",
-      },
-    ])
-  );
-  const muniParties = [...new Map(
-    muniWinners.filter((w) => w.party).map((w) => [w.party!.id, { color: w.party!.color, label: w.party!.name }])
-  ).values()];
-
-  const turnoutFor = (id: string) => turnout.find((t) => t.electionId === id)?.pct;
-  const eleccion2024 = elections.find((e) => e.id === "nacional-2024")!;
-
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
-      <h1 className="font-display text-3xl font-bold md:text-4xl">¿Cómo votó Uruguay?</h1>
-      <p className="mt-2 max-w-2xl text-ink-soft">
-        Resultados oficiales, sin interpretación: números, mapas y fuentes. Las conclusiones
-        las sacás vos.
-      </p>
-
-      {/* Nacional 2024 */}
-      <section aria-labelledby="nacional-2024" className="mt-8">
-        <figure data-share-card className="rounded-2xl border border-line bg-surface p-4 shadow-card md:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <figcaption className="min-w-0">
-              <h2 id="nacional-2024" className="font-display text-2xl font-bold">
-                Elección nacional 2024 — primera vuelta
-              </h2>
-              <p className="mt-0.5 text-sm text-ink-soft">
-                27 de octubre de 2024 · Porcentajes sobre el total de votos emitidos ·
-                Participación: {formatNumber(turnoutFor("nacional-2024") ?? 0, 2)}% de los
-                habilitados
-              </p>
-            </figcaption>
-            <ShareButton
-              filename="eleccion-nacional-2024"
-              title="Elección nacional 2024 — primera vuelta"
-            />
-          </div>
-          <div className="mt-4">
-            <PartyBars
-              rows={[
-                ...nacionalRows,
-                { name: "Otros, en blanco y anulados", color: GRAY, pct: otros, votes: null },
-              ]}
-            />
-          </div>
-          <details data-no-export className="fold mt-3">
-            <summary className="pressable inline-block rounded-lg text-sm font-semibold text-primary">
-              Ver datos
-            </summary>
-            <TableWrap label="Resultados de la primera vuelta 2024" className="mt-2">
-              <table className="tabla min-w-[360px]">
-                <caption className="sr-only">Resultados de la primera vuelta 2024</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Partido</th>
-                    <th scope="col" className="num">Votos</th>
-                    <th scope="col" className="num">% del total emitido</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {nacionalRows.map((r) => (
-                    <tr key={r.name}>
-                      <td>{r.name}</td>
-                      <td className="num">{r.votes ? formatNumber(r.votes) : "—"}</td>
-                      <td className="num">{formatNumber(r.pct, 2)}%</td>
-                    </tr>
-                  ))}
-                  <tr>
-                    <td>Otros, en blanco y anulados</td>
-                    <td className="num">—</td>
-                    <td className="num">{formatNumber(otros, 2)}%</td>
-                  </tr>
-                </tbody>
-              </table>
-            </TableWrap>
-          </details>
-          <p className="mt-3 text-xs text-ink-faint">
-            Fuente: Corte Electoral (
-            <a className="underline" href={eleccion2024.sourceUrl} target="_blank" rel="noopener noreferrer">
-              resultados oficiales
-            </a>
-            ); por departamento, <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2024} />. Los
-            porcentajes se expresan sobre el total de votos emitidos (la forma en que se
-            difundieron públicamente); &quot;Otros, en blanco y anulados&quot; es el resto hasta
-            el 100%.
-          </p>
-        </figure>
-      </section>
-
-      {/* Nacional 2024 por departamento */}
-      <section aria-labelledby="nacional-2024-dept" className="mt-6">
-        <figure data-share-card className="rounded-2xl border border-line bg-surface p-4 shadow-card md:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <figcaption className="min-w-0">
-              <h2 id="nacional-2024-dept" className="font-display text-2xl font-bold">
-                ¿Qué partido fue el más votado en cada departamento?
-              </h2>
-              <p className="mt-0.5 text-sm text-ink-soft">
-                Primera vuelta 2024 · Calculado desde el desglose oficial por circuito de la
-                Corte Electoral · % sobre votos emitidos en cada departamento
-              </p>
-            </figcaption>
-            <ShareButton
-              filename="mapa-primera-vuelta-2024"
-              title="Partido más votado por departamento, primera vuelta 2024"
-            />
-          </div>
-          <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_360px]">
-            <div>
-              <ChoroplethMap
-                geoUrl="/geo/departamentos.json"
-                entries={dept2024Entries}
-                title="Partido más votado en la primera vuelta 2024 por departamento"
-              />
-              <div className="mt-3">
-                <CategoricalLegend items={dept2024Parties} title="Partido más votado" />
-              </div>
-            </div>
-            <TableWrap label="Partido más votado por departamento, 2024">
-              <table className="tabla">
-                <caption className="sr-only">Partido más votado por departamento, primera vuelta 2024</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Departamento</th>
-                    <th scope="col">Más votado</th>
-                    <th scope="col" className="num">%</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {dept2024.map(({ dept, winner, party }) => (
-                    <tr key={dept.id}>
-                      <td>{dept.name}</td>
-                      <td>{party ? <PartyBadge color={party.color} name={party.shortName} /> : "—"}</td>
-                      <td className="num">
-                        {winner?.pct !== null && winner?.pct !== undefined
-                          ? `${formatNumber(winner.pct, 1)}%`
-                          : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrap>
-          </div>
-          <p className="mt-3 text-xs text-ink-faint">
-            Los totales nacionales de esta agregación coinciden exactamente con el
-            escrutinio oficial (verificación automática en cada ingesta). El detalle por
-            partido de cada departamento está en su perfil.
-          </p>
-        </figure>
-      </section>
-
-      {/* Balotaje */}
-      <section aria-labelledby="balotaje" className="mt-6">
-        <figure data-share-card className="rounded-2xl border border-line bg-surface p-4 shadow-card md:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <figcaption className="min-w-0">
-              <h2 id="balotaje" className="font-display text-2xl font-bold">Balotaje 2024</h2>
-              <p className="mt-0.5 text-sm text-ink-soft">
-                24 de noviembre de 2024 · Porcentajes sobre votos válidos (escrutinio
-                definitivo) · Participación: {formatNumber(turnoutFor("balotaje-2024") ?? 0, 2)}%
-              </p>
-            </figcaption>
-            <ShareButton filename="balotaje-2024" title="Balotaje 2024" />
-          </div>
-          <div className="mt-4">
-            <PartyBars
-              rows={balotaje.map((r) => {
-                const p = getParty(r.partyId)!;
-                return {
-                  name: `${r.electedName} (${p.shortName})`,
-                  color: p.color,
-                  pct: r.pct ?? 0,
-                  votes: r.votes,
-                };
-              })}
-            />
-          </div>
-          {presidenteElecto ? (
-            <p className="mt-4 rounded-lg bg-canvas px-3 py-2 text-sm">
-              Fórmula ganadora: <strong>{presidenteElecto.electedName}</strong> (
-              {getParty(presidenteElecto.partyId)?.name}), con{" "}
-              <span className="tnum">{formatNumber(presidenteElecto.votes ?? 0)}</span> votos.
-            </p>
-          ) : null}
-          <p className="mt-3 text-xs text-ink-faint">
-            Los porcentajes sobre el total de votos emitidos (incluye en blanco y anulados)
-            son distintos:{" "}
-            {balotaje
-              .map((r) => `${formatNumber(((r.votes ?? 0) / balotaje2024Totales.emitidos) * 100, 2)}%`)
-              .join(" y ")}
-            . Esta plataforma nunca mezcla las dos bases en un mismo gráfico. Fuente: Corte
-            Electoral, <CatalogCredit sourceUrl={CONJUNTO_BALOTAJE_2024} />.
-          </p>
-        </figure>
-      </section>
-
-      {/* Departamentales 2025 */}
-      <section aria-labelledby="departamentales-2025" className="mt-6">
-        <figure data-share-card className="rounded-2xl border border-line bg-surface p-4 shadow-card md:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <figcaption className="min-w-0">
-              <h2 id="departamentales-2025" className="font-display text-2xl font-bold">
-                Departamentales 2025: ¿qué partido gobierna cada departamento?
-              </h2>
-              <p className="mt-0.5 text-sm text-ink-soft">
-                11 de mayo de 2025 · Participación: {formatNumber(turnoutFor("departamental-2025") ?? 0, 2)}% ·
-                Balance: PN 13 · FA 4 · PC 1 · CR 1 · % sobre votos válidos al lema
-              </p>
-            </figcaption>
-            <div data-no-export className="flex shrink-0 items-center gap-2">
-              <EmbedButton
-                title="Partido de gobierno departamental"
-                options={[{ label: "Mapa", path: "/embed/mapa/gobierno", height: 660 }]}
-              />
-              <ShareButton
-                filename="departamentales-2025"
-                title="Departamentales 2025: partido de gobierno por departamento"
-              />
-            </div>
-          </div>
-          <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_360px]">
-            <div>
-              <ChoroplethMap
-                geoUrl="/geo/departamentos.json"
-                entries={deptEntries}
-                title="Partido ganador de la elección departamental 2025 en cada departamento"
-              />
-              <div className="mt-3">
-                <CategoricalLegend items={deptParties} title="Lema ganador" />
-              </div>
-            </div>
-            <TableWrap label="Intendentes electos, 2025">
-              <table className="tabla min-w-[380px]">
-                <caption className="sr-only">Intendentes electos por departamento, 2025</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Departamento</th>
-                    <th scope="col">Intendente</th>
-                    <th scope="col">Partido</th>
-                    <th scope="col" className="num">%</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {deptWinners.map(({ dept, winner, party }) => (
-                    <tr key={dept.id}>
-                      <td>{dept.name}</td>
-                      <td>{winner?.electedName ?? "—"}</td>
-                      <td>{party ? <PartyBadge color={party.color} name={party.shortName} /> : "—"}</td>
-                      <td className="num">
-                        {winner?.pct !== null && winner?.pct !== undefined
-                          ? `${formatNumber(winner.pct, 1)}%`
-                          : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrap>
-          </div>
-          <p className="mt-3 text-xs text-ink-faint">
-            Fuente: Corte Electoral (desglose oficial por circuito, agregado y verificado
-            automáticamente contra los lemas ganadores),{" "}
-            <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2025} />. El detalle completo por
-            partido está en el perfil de cada departamento.
-          </p>
-        </figure>
-      </section>
-
-      {/* Municipales 2025 MVD */}
-      <section aria-labelledby="municipales-2025" className="mt-6">
-        <figure data-share-card className="rounded-2xl border border-line bg-surface p-4 shadow-card md:p-5">
-          <div className="flex items-start justify-between gap-3">
-            <figcaption className="min-w-0">
-              <h2 id="municipales-2025" className="font-display text-2xl font-bold">
-                Municipales 2025: los 8 municipios de Montevideo
-              </h2>
-              <p className="mt-0.5 text-sm text-ink-soft">
-                11 de mayo de 2025 · Balance: FA 6 · CR 2 · % sobre votos válidos al lema
-              </p>
-            </figcaption>
-            <ShareButton
-              filename="municipales-montevideo-2025"
-              title="Municipales 2025: los 8 municipios de Montevideo"
-            />
-          </div>
-          <div className="mt-4 grid gap-6 lg:grid-cols-[1fr_360px]">
-            <div>
-              <ChoroplethMap
-                geoUrl="/geo/municipios-montevideo.json"
-                entries={muniEntries}
-                title="Partido ganador de la elección municipal 2025 en cada municipio de Montevideo"
-              />
-              <div className="mt-3">
-                <CategoricalLegend items={muniParties} title="Lema ganador" />
-              </div>
-            </div>
-            <TableWrap label="Alcaldes electos en Montevideo, 2025">
-              <table className="tabla min-w-[380px]">
-                <caption className="sr-only">Alcaldes electos por municipio de Montevideo, 2025</caption>
-                <thead>
-                  <tr>
-                    <th scope="col">Municipio</th>
-                    <th scope="col">Alcalde/sa</th>
-                    <th scope="col">Partido</th>
-                    <th scope="col" className="num">%</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {muniWinners.map(({ muni, winner, party }) => (
-                    <tr key={muni.id}>
-                      <td>{muni.name}</td>
-                      <td>{winner?.electedName ?? "—"}</td>
-                      <td>{party ? <PartyBadge color={party.color} name={party.shortName} /> : "—"}</td>
-                      <td className="num">
-                        {winner?.pct !== null && winner?.pct !== undefined
-                          ? `${formatNumber(winner.pct, 1)}%`
-                          : "—"}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </TableWrap>
-          </div>
-          <p className="mt-3 text-xs text-ink-faint">
-            Fuente: Corte Electoral (desglose oficial por circuito),{" "}
-            <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2025} />. En el Municipio F la
-            definición llegó tras el escrutinio de votos observados: FA 19.590 vs CR 19.009
-            (581 votos de diferencia).
-          </p>
-        </figure>
-      </section>
-
-      {/* Historia electoral 1984–2019 */}
-      <section aria-labelledby="historico" className="mt-10">
-        <h2 id="historico" className="font-display text-2xl font-bold">
-          Historia electoral (1984–2019)
-        </h2>
-        <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-          Todas las elecciones nacionales desde el retorno a la democracia, con los resultados
-          oficiales de la Corte Electoral. Los porcentajes son sobre votos emitidos, como en
-          2024: no suman 100 porque faltan los votos en blanco y anulados. Tocá un año para ver
-          el detalle.
+    <>
+      <section className="ancho sec arriba" aria-labelledby="titulo">
+        <h1 id="titulo">¿Cómo votó Uruguay?</h1>
+        <p className="intro">
+          Resultados oficiales, sin interpretación. Los colores son los de cada partido y no dicen nada más.
         </p>
-        <div className="mt-4 space-y-3">
-          {historicElections.map((e) => {
-            const winner = e.firstRound[0];
-            return (
-              <details key={e.year} data-share-card className="fold rounded-2xl border border-line bg-surface px-4 py-3 shadow-card">
-                <summary className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                  <span className="font-display text-xl font-bold">{e.year}</span>
-                  <PartyBadge color={partyColor(e.president.partyId)} name={e.president.label} />
-                  <span className="text-sm text-ink-soft">
-                    Presidente electo: <strong className="text-ink">{e.president.name}</strong>
-                  </span>
-                  <span className="tnum ml-auto text-sm text-ink-faint">
-                    1ª vuelta: {winner.label} {formatNumber(winner.pct, 2)}%
-                  </span>
-                </summary>
-                <div className="mt-4 space-y-4">
-                  <div className="-mb-2 flex justify-end">
-                    <ShareButton
-                      filename={`eleccion-nacional-${e.year}`}
-                      title={`Elección nacional ${e.year}`}
-                    />
-                  </div>
-                  <div>
-                    <h3 className="text-sm font-bold uppercase tracking-wide text-ink-faint">
-                      Primera vuelta · {e.date.split("-").reverse().join("/")} · participación{" "}
-                      {formatNumber(e.turnout, 2)}%
-                    </h3>
-                    <div className="mt-2">
-                      <PartyBars
-                        compact
-                        rows={e.firstRound.map((r) => ({
-                          name: r.label,
-                          color: partyColor(r.partyId),
-                          pct: r.pct,
-                        }))}
-                      />
-                    </div>
-                  </div>
-                  {e.runoff ? (
-                    <div>
-                      <h3 className="text-sm font-bold uppercase tracking-wide text-ink-faint">
-                        Balotaje · {e.runoff.date.split("-").reverse().join("/")}
-                        {e.runoff.turnout ? ` · participación ${formatNumber(e.runoff.turnout, 2)}%` : ""}
-                        {" · % sobre votos emitidos"}
-                      </h3>
-                      <div className="mt-2">
-                        <PartyBars
-                          compact
-                          rows={e.runoff.candidates.map((c) => ({
-                            name: `${c.name} (${c.label})`,
-                            color: partyColor(c.partyId),
-                            pct: c.pct,
-                          }))}
-                        />
-                      </div>
-                      {e.runoff.note ? (
-                        <p className="mt-1 text-xs text-ink-faint">{e.runoff.note}</p>
-                      ) : null}
-                    </div>
-                  ) : (
-                    <p className="text-xs text-ink-faint">Sin balotaje.</p>
-                  )}
-                  <p className="text-xs text-ink-faint">
-                    {formatNumber(e.emitted, 0)} votos emitidos de {formatNumber(e.enabled, 0)}{" "}
-                    habilitados. Fuente:{" "}
-                    {e.source === "corte" ? (
-                      <a className="underline" href={e.sourceUrl} target="_blank" rel="noopener noreferrer">
-                        Corte Electoral
-                      </a>
-                    ) : (
-                      <>
-                        <a className="underline" href={e.sourceUrl} target="_blank" rel="noopener noreferrer">
-                          Wikipedia
-                        </a>{" "}
-                        (fuente secundaria: la Corte Electoral no tiene publicados los resultados de {e.year})
-                      </>
-                    )}
-                    .
-                  </p>
-                </div>
-              </details>
-            );
-          })}
+      </section>
+      <FirstRound />
+      <Runoff />
+      <Departmental />
+      <Intendencias />
+      <Municipal />
+      <section className="ancho sec" aria-labelledby="historico">
+        <h2 id="historico">Las elecciones desde 1984</h2>
+        <p className="intro">
+          Todas las nacionales desde el retorno a la democracia. Los porcentajes son sobre votos emitidos, como en 2024:
+          no suman 100 porque faltan los votos en blanco y anulados. Tocá un año para ver el detalle.
+        </p>
+        <div className="mt-6">
+          {historicElections.map((e) => (
+            <PastElection key={e.year} election={e} />
+          ))}
         </div>
       </section>
-    </div>
+    </>
+  );
+}
+
+function FirstRound() {
+  const country = getElectionResults("nacional-2024", "UY")
+    .map((r) => ({ party: getParty(r.partyId)!, pct: r.pct ?? 0, votes: r.votes }))
+    .sort((a, b) => b.pct - a.pct);
+  const rest = 100 - country.reduce((s, r) => s + r.pct, 0);
+  const winners = winnersOf("nacional-2024", places);
+  const title = "Octubre de 2024: la primera vuelta";
+  return (
+    <section className="ancho sec junto" aria-labelledby="nacional-2024" data-share-card>
+      <ChartHeading id="nacional-2024" title={title} exportName="eleccion-nacional-2024" />
+      <div className="voto">
+        <div>
+          <BarRows
+            className="lista"
+            label="Votos de todo el país"
+            rows={[
+              ...country.map(({ party, pct }) => ({
+                name: party.name,
+                value: pct,
+                text: `${formatNumber(pct, 1)}%`,
+                color: party.color,
+              })),
+              { name: "Otros, en blanco y anulados", value: rest, text: `${formatNumber(rest, 1)}%`, tone: "resto" },
+            ]}
+          />
+          <p className="fuente">
+            Todo el país, sobre el total de votos emitidos. {turnoutOf("nacional-2024")}{" "}
+            <a href={getElection("nacional-2024")!.sourceUrl} target="_blank" rel="noopener noreferrer">
+              Corte Electoral
+            </a>
+            ; por departamento, <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2024} />.
+          </p>
+          <Fold summary="Ver los votos de cada partido">
+            <DataTable
+              showCaption
+              caption="Primera vuelta de 2024, todo el país. Porcentaje sobre votos emitidos."
+              head={["Partido", "Votos", "%"]}
+              rows={[
+                ...country.map(({ party, pct, votes }) => ({
+                  key: party.id,
+                  cells: [party.name, votes === null ? "sin dato" : formatNumber(votes), formatNumber(pct, 2)],
+                })),
+                { key: "resto", cells: ["Otros, en blanco y anulados", "", formatNumber(rest, 2)] },
+              ]}
+            />
+          </Fold>
+          <Fold summary="Ver los datos del mapa en una tabla">
+            <WinnersTable
+              winners={winners}
+              caption="Primera vuelta de 2024, sobre los votos emitidos en cada departamento."
+              noun="Departamento"
+              partyHead="Más votado"
+              profileBase="/departamentos"
+            />
+          </Fold>
+        </div>
+        <ResultMap
+          winners={winners}
+          title="Partido más votado en la primera vuelta de 2024, por departamento"
+          legend="Partido más votado"
+          detail={(r) => `: ${formatNumber(r.pct ?? 0, 1)}% de los votos emitidos`}
+        />
+      </div>
+    </section>
+  );
+}
+
+function Runoff() {
+  const { emitidos, validos } = balotaje2024Totales;
+  const [first, second] = getElectionResults("balotaje-2024", "UY").sort((a, b) => (b.votes ?? 0) - (a.votes ?? 0));
+  const both = (total: number) =>
+    [first, second].map((r) => `${formatNumber(((r.votes ?? 0) / total) * 100, 2)}%`).join(" y ");
+  return (
+    <section className="ancho sec" aria-labelledby="balotaje" data-share-card>
+      <ChartHeading
+        id="balotaje"
+        title={`Noviembre: el balotaje se definió por ${runoffGap} votos`}
+        exportTitle={`El balotaje de 2024 se definió por ${runoffGap} votos`}
+        exportName="balotaje-2024"
+      />
+      <RunoffVotes />
+      <p className="lectura">{runoffTurnout}</p>
+      <p className="fuente">
+        Sobre los votos a las dos fórmulas es {both(validos)}; sobre todos los emitidos, {both(emitidos)}. Corte
+        Electoral, escrutinio definitivo, <CatalogCredit sourceUrl={CONJUNTO_BALOTAJE_2024} />.
+      </p>
+    </section>
+  );
+}
+
+function Departmental() {
+  const winners = winnersOf("departamental-2025", places);
+  return (
+    <section className="ancho sec" aria-labelledby="departamentales-2025" data-share-card>
+      <ChartHeading
+        id="departamentales-2025"
+        title="Mayo de 2025: quién ganó cada intendencia"
+        exportName="departamentales-2025"
+        actions={
+          <EmbedButton
+            small
+            title="Partido de gobierno departamental"
+            options={[{ label: "Mapa", path: "/embed/mapa/gobierno", height: 660 }]}
+          />
+        }
+      />
+      <div className="voto">
+        <div>
+          <BarRows
+            className="lista"
+            label="Intendencias que ganó cada lema"
+            rows={winsByParty(winners).map(({ party, count }) => ({
+              name: party.name,
+              value: count,
+              text: String(count),
+              color: party.color,
+            }))}
+          />
+          <p className="fuente">
+            Intendencias que ganó cada lema el 11 de mayo de 2025. {turnoutOf("departamental-2025")} Corte Electoral,{" "}
+            <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2025} />.
+          </p>
+          <Fold summary="Ver los 19 intendentes en una tabla">
+            <WinnersTable
+              winners={winners}
+              caption="Intendentes electos en 2025. Porcentaje del lema sobre los votos válidos."
+              noun="Departamento"
+              electedHead="Intendente"
+              partyHead="Lema"
+              profileBase="/departamentos"
+            />
+          </Fold>
+        </div>
+        <ResultMap
+          winners={winners}
+          title="Lema ganador de la elección departamental de 2025 en cada departamento"
+          legend="Lema ganador"
+          detail={(r) => `, ${r.electedName} (${formatNumber(r.pct ?? 0, 1)}% de los válidos)`}
+        />
+      </div>
+    </section>
+  );
+}
+
+function Intendencias() {
+  const rows = winnersOf("departamental-2025", places).map((w) => ({
+    ...w,
+    parts: voteParts("departamental-2025", w.territory.id),
+  }));
+  const shown = new Set(rows.flatMap((r) => visibleParts(r.parts).map((p) => p.party.id)));
+  const title = "Las 19 intendencias, voto por voto";
+  return (
+    <section className="ancho sec" aria-labelledby="intendencias" data-share-card>
+      <ChartHeading id="intendencias" title={title} />
+      <ul className="lemas suelta">
+        {parties
+          .filter((p) => shown.has(p.id))
+          .map((p) => (
+            <li key={p.id}>
+              <PartyBadge color={p.color} name={p.name} />
+            </li>
+          ))}
+      </ul>
+      <ul className="intend">
+        {rows.map(({ territory, result, party, parts }) => (
+          <li key={territory.id}>
+            <Link href={`/departamentos/${territory.slug}`}>
+              <b>{territory.name}</b>
+              <span>
+                {result.electedName}, {party.shortName}
+              </span>
+            </Link>
+            <SplitBar
+              decimals={1}
+              label={territory.name}
+              parts={parts.map((p) => ({ name: p.party.name, value: p.votes, color: p.party.color }))}
+            />
+          </li>
+        ))}
+      </ul>
+      <p className="fuente">Porcentaje de los votos a lemas. Corte Electoral, mayo de 2025</p>
+    </section>
+  );
+}
+
+function Municipal() {
+  const winners = winnersOf("municipal-2025", montevideoMunicipalities);
+  return (
+    <section className="ancho sec" aria-labelledby="municipales-2025" data-share-card>
+      <ChartHeading
+        id="municipales-2025"
+        title="Mayo de 2025: los 8 municipios de Montevideo"
+        exportName="municipales-montevideo-2025"
+      />
+      <div className="voto">
+        <div>
+          <BarRows
+            className="lista"
+            label="Alcaldías de Montevideo que ganó cada lema"
+            rows={winsByParty(winners).map(({ party, count }) => ({
+              name: party.name,
+              value: count,
+              text: String(count),
+              color: party.color,
+            }))}
+          />
+          <p className="lectura">
+            En el Municipio F la definición llegó con los votos observados: 19.590 del Frente Amplio contra 19.009 de la
+            Coalición Republicana, 581 de diferencia.
+          </p>
+          <p className="fuente">
+            Alcaldías que ganó cada lema el 11 de mayo de 2025. Corte Electoral,{" "}
+            <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2025} />.
+          </p>
+          <p data-no-export>
+            <Link className="btn hueco" href="/municipios">
+              Ver los 136 municipios del país
+            </Link>
+          </p>
+          <Fold summary="Ver los 8 en una tabla">
+            <WinnersTable
+              winners={winners}
+              caption="Alcaldes y alcaldesas electos en 2025. Porcentaje del lema sobre los votos válidos."
+              noun="Municipio"
+              electedHead="Alcalde o alcaldesa"
+              partyHead="Lema"
+            />
+          </Fold>
+        </div>
+        <ResultMap
+          winners={winners}
+          layer="municipios-montevideo"
+          title="Lema ganador de la elección municipal de 2025 en cada municipio de Montevideo"
+          legend="Lema ganador"
+          detail={(r) => `, ${r.electedName} (${formatNumber(r.pct ?? 0, 1)}% de los válidos)`}
+        />
+      </div>
+    </section>
   );
 }
