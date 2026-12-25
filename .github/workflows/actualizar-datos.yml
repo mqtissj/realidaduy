@@ -54,7 +54,10 @@ jobs:
       # Primero el INE: es lo único que cambia todos los meses. Si falla (el INE
       # cambió la redacción o gub.uy no responde), la corrida se corta acá y no
       # se publica nada a medias.
+      # Si falta un informe que ya debería estar publicado, el script no se corta,
+      # pero lo avisa en `atrasados`: va al PR y deja la corrida en rojo.
       - name: Ingesta INE (IPC, ECH e IMS, desde los informes técnicos)
+        id: ine
         run: node scripts/ingest/fetch-ine.mjs
 
       # Esperanza de vida y desempleo por departamento: cambian una vez por año.
@@ -65,7 +68,10 @@ jobs:
         continue-on-error: true
         run: node scripts/ingest/fetch-ine-anuales.mjs
 
+      # Mismo criterio: si falla, queda el archivo anterior y la corrida sigue.
       - name: Ingesta Banco Mundial (series históricas)
+        id: banco_mundial
+        continue-on-error: true
         run: node scripts/ingest/fetch-worldbank.mjs
 
       # PRISMA cambia una vez por año y su API no está documentada. Si no responde
@@ -96,6 +102,7 @@ jobs:
       # anual del INE. Si sale un informe nuevo, lo trae; si cambió el formato,
       # el paso queda en rojo y la corrida sigue con el archivo anterior.
       - name: Ingesta INE (pobreza)
+        id: pobreza
         continue-on-error: true
         run: node scripts/ingest/fetch-ine-pobreza.mjs
 
@@ -105,15 +112,20 @@ jobs:
         continue-on-error: true
         run: node scripts/ingest/fetch-ande-mipymes.mjs
 
-      # El CSV de delitos pesa unos 160 MB y el servidor a veces corta la
-      # descarga (pasó el 05/10/2026). Mismo criterio que PRISMA y el BCU: si
-      # falla, la corrida sigue con el archivo anterior y no frena el IPC.
+      # El CSV de delitos pesa casi 400 MB y el servidor a veces corta la
+      # descarga: el script retoma desde donde quedó (lib/descargar.mjs). Si
+      # igual no llega, la corrida sigue con el archivo anterior y no frena el IPC.
       - name: Ingesta seguridad (Ministerio del Interior)
         id: seguridad
         continue-on-error: true
         run: node scripts/ingest/fetch-seguridad.mjs
 
+      # Resultados definitivos: esta corrida solo confirma que lo publicado sigue
+      # siendo el escrutinio. No puede frenar al resto (el 05/12/2026 el servidor
+      # cortó la descarga y el sitio se quedó sin el IPC de noviembre).
       - name: Ingesta elecciones (Corte Electoral, con verificación de totales)
+        id: elecciones
+        continue-on-error: true
         run: node scripts/ingest/fetch-elecciones.mjs
 
       # Educación terciaria: el anuario del MEC y el FormA de la UdelaR salen una
@@ -145,12 +157,15 @@ jobs:
         id: fallidos
         env:
           RESULTADOS: >-
-            INE anual=${{ steps.ine_anual.outcome }}
+            INE-anual=${{ steps.ine_anual.outcome }}
+            Banco-Mundial=${{ steps.banco_mundial.outcome }}
             PRISMA=${{ steps.prisma.outcome }}
             BCU-PIB=${{ steps.bcu_pib.outcome }}
             BCU-cotizaciones=${{ steps.bcu_cotizaciones.outcome }}
+            Pobreza=${{ steps.pobreza.outcome }}
             ANDE=${{ steps.ande.outcome }}
             Seguridad=${{ steps.seguridad.outcome }}
+            Elecciones=${{ steps.elecciones.outcome }}
             MEC=${{ steps.mec.outcome }}
             UdelaR=${{ steps.udelar.outcome }}
         run: |
@@ -165,6 +180,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           FALLIDOS: ${{ steps.fallidos.outputs.lista }}
+          ATRASADOS: ${{ steps.ine.outputs.atrasados }}
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -187,18 +203,30 @@ jobs:
             else
               echo "Todos los pasos de ingesta terminaron bien."
             fi
+            if [ -n "$ATRASADOS" ]; then
+              echo
+              echo "**Informes del INE que ya deberían estar publicados y no aparecieron:** $ATRASADOS. Puede haber cambiado la dirección (\`slugs\` en \`scripts/ingest/fetch-ine.mjs\`)."
+            fi
             echo
             echo "\`git diff --stat\`:"
             echo '```'
-            git diff --stat HEAD~1
+            git diff --stat HEAD~1 HEAD
             echo '```'
           } > pr-body.md
           gh pr create --base main --head "$rama" \
             --title "data: actualización mensual $(date -u +%Y-%m)" \
             --body-file pr-body.md
 
-      - name: Fallar si algún paso de ingesta falló
-        if: steps.fallidos.outputs.lista != ''
+      - name: Fallar si algún paso de ingesta falló o falta un informe
+        if: steps.fallidos.outputs.lista != '' || steps.ine.outputs.atrasados != ''
+        env:
+          FALLIDOS: ${{ steps.fallidos.outputs.lista }}
+          ATRASADOS: ${{ steps.ine.outputs.atrasados }}
         run: |
-          echo "::error::Fallaron estos pasos de ingesta: ${{ steps.fallidos.outputs.lista }}. Sus archivos quedaron como estaban."
+          if [ -n "$FALLIDOS" ]; then
+            echo "::error::Fallaron estos pasos de ingesta: $FALLIDOS. Sus archivos quedaron como estaban."
+          fi
+          if [ -n "$ATRASADOS" ]; then
+            echo "::error::Informes del INE que ya deberían estar publicados y no aparecieron: $ATRASADOS."
+          fi
           exit 1

@@ -12,11 +12,12 @@
 //
 // Uso: node scripts/ingest/fetch-seguridad.mjs
 
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { departmentObservations } from "../../src/data/observations/departamentos.ts";
 import { nationalObservations } from "../../src/data/observations/nacional.ts";
+import { descargarTexto, leerTexto } from "./lib/descargar.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CACHE = path.join(ROOT, "scripts", "ingest", ".cache");
@@ -101,19 +102,18 @@ if (!POP_UY || Object.keys(POP).length !== 19) {
   throw new Error("No se pudo cargar la población censal de referencia");
 }
 
+// Son casi 400 MB: en un día lento del servidor (130 KB por segundo, el
+// 05/12/2026) tardan unos 50 minutos.
+const LIMITE_MS = 60 * 60_000;
+
 async function cachedDownload(name, url) {
-  await mkdir(CACHE, { recursive: true });
   const file = path.join(CACHE, name);
   if (await access(file).then(() => true, () => false)) {
     console.log(`  ${name}: usando caché`);
-    return readFile(file, "utf8");
+    return leerTexto(file);
   }
   console.log(`  ${name}: descargando…`);
-  const res = await fetch(url, { headers: UA });
-  if (!res.ok) throw new Error(`HTTP ${res.status} en ${url}`);
-  const text = await res.text();
-  await writeFile(file, text);
-  return text;
+  return descargarTexto(url, file, { headers: UA, limiteMs: LIMITE_MS });
 }
 
 /** Parser CSV con soporte de comillas dobles. */
