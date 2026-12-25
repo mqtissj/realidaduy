@@ -74,8 +74,13 @@ export function startsAtZero(values: number[]): boolean {
 /** Los cortes de un eje que va de min a max, en números redondos. */
 export function axisTicks(min: number, max: number): number[] {
   const step = niceStep((max - min || 1) / 4);
-  const from = Math.floor(min / step + 1e-6) * step;
-  const to = Math.ceil(max / step - 1e-6) * step;
+  let from = Math.floor(min / step + 1e-6) * step;
+  let to = Math.ceil(max / step - 1e-6) * step;
+  // Una serie que no se movió: aire arriba y abajo, y la línea por el medio.
+  if (to - from < step / 2) {
+    from -= step;
+    to += step;
+  }
   const ticks: number[] = [];
   for (let t = from; t <= to + step / 2; t += step) ticks.push(Number(t.toPrecision(8)));
   return ticks;

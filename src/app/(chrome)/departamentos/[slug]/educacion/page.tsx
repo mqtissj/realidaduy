@@ -32,6 +32,16 @@ export async function generateMetadata({ params }: { params: Promise<{ slug: str
       title: `Educación en ${dept.name} · ${SITE_NAME}`,
       description,
       url: `/departamentos/${dept.slug}/educacion`,
+      // Declarar openGraph pisa la imagen general: sin esto el link salía sin foto.
+      images: [
+        {
+          url: `/og/departamento/${dept.slug}.png`,
+          width: 1200,
+          height: 630,
+          alt: `Perfil de ${dept.name} en ${SITE_NAME}`,
+          type: "image/png",
+        },
+      ],
     },
   };
 }

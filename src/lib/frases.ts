@@ -15,12 +15,13 @@ export type Metric = Pick<Indicator, "slug" | "unit" | "decimals">;
 /** Que el signo de pesos no quede solo al final de un renglón. */
 const glue = (s: string) => s.replace(/(\$|US\$) (?=[\d−])/g, "$1\u00a0");
 
-/** 14,8 se dice "casi 15"; 7,1 se dice "7". */
+/** 14,8 se dice "casi 15"; 7,1 se dice "7"; 34,4, "algo más de 34". */
 export function inWords(v: number): string {
   const whole = Math.floor(v);
-  const rest = v - whole;
+  // Redondeado: 7,4 - 7 da 0,4000000000000004 y 34,4 - 34 da 0,39999.
+  const rest = round2(v - whole);
   if (rest < 0.2) return formatFree(whole);
-  if (rest < 0.4) return `algo más de ${formatFree(whole)}`;
+  if (rest < 0.45) return `algo más de ${formatFree(whole)}`;
   if (rest < 0.6) return whole ? `${formatFree(whole)} y medio` : "medio";
   return rest < 0.95 ? `casi ${formatFree(whole + 1)}` : formatFree(whole + 1);
 }
@@ -230,7 +231,7 @@ export function change(m: Metric, from: number, to: number): string {
   if (m.unit === "%") return `${verb} ${formatFree(size)} ${size === 1 ? "punto porcentual" : "puntos porcentuales"}`;
   if (m.unit === "años") return `${verb} ${formatFree(size)} ${size === 1 ? "año" : "años"}`;
   if (from === 0) return `${verb} ${formatFree(size)}`;
-  return `${verb} ${formatFree(Math.abs((d / from) * 100), 1)}%`;
+  return `${verb} ${formatFree(Math.round(Math.abs((d / from) * 1000)) / 10)}%`;
 }
 
 /** Las dos puntas de una lista ya ordenada: "En una punta, Rivera (28,1%). En la otra, Flores (6,3%)." */

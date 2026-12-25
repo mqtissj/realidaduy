@@ -18,3 +18,11 @@ test("quantileScale no se rompe con un solo valor", () => {
   const s = quantileScale([7]);
   assert.equal(s.fillFor(7), SEQ_COLORS[0]);
 });
+
+test("el tono de la barra es el mismo que el del mapa", () => {
+  const values = [6, 6, 7.2, 8.4, 9.1, 11.3, 12.9];
+  const s = quantileScale(values);
+  for (const v of values) assert.equal(s.fillFor(v), SEQ_COLORS[s.toneFor(v) - 1]);
+  assert.equal(s.toneFor(6), 1);
+  assert.equal(s.toneFor(12.9), 5);
+});
