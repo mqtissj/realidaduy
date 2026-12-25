@@ -18,8 +18,10 @@ fuente, período y metodología a la vista.
   (dólar, real, euro y peso argentino) del BCU + seguridad (M. Interior) + elecciones (Corte Electoral, con verificación automática contra
   el escrutinio) + ANDE + educación (MEC y UdelaR). Corre las pruebas, valida, compila y
   **abre un pull request contra `main`** (rama `bot/datos-…`) con la lista de pasos que
-  fallaron: nada llega a producción hasta que una persona lo mergea. Si falló algún paso,
-  la corrida termina en rojo. Necesita "Allow GitHub Actions to create and approve pull
+  fallaron: nada llega a producción hasta que una persona lo mergea. Una fuente caída no
+  frena a las demás (queda su archivo anterior); solo la del INE mensual corta la corrida.
+  Si falló algún paso, o falta un informe del INE que ya debería estar publicado, la
+  corrida termina en rojo. Necesita "Allow GitHub Actions to create and approve pull
   requests" activado en Settings → Actions → General. También se puede lanzar a mano desde
   la pestaña Actions ("Run workflow").
 - **Cotizaciones:** [`actualizar-cotizaciones.yml`](.github/workflows/actualizar-cotizaciones.yml)

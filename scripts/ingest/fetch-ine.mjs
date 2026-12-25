@@ -21,7 +21,7 @@
 // cambia la redacción, el script FALLA en vez de escribir datos incompletos en
 // silencio. Un archivo con menos observaciones que el anterior también aborta.
 
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import tls from "node:tls";
 import { fileURLToPath } from "node:url";
@@ -102,10 +102,15 @@ function checkRango(indicatorId, value, url) {
   }
 }
 
+// `slugs`: cómo arranca la dirección del informe; si hay varias, se prueban en
+// orden. `plazoDias`: días desde que termina el mes hasta que el informe ya
+// tendría que estar. De enero de 2024 a octubre de 2026 el INE nunca tardó más
+// de 5 días con el IPC, 31 con el IMS y 36 con la ECH.
 const SERIES = [
   {
     key: "ipc",
-    slug: "indice-precios-del-consumo-ipc",
+    slugs: ["indice-precios-del-consumo-ipc"],
+    plazoDias: 7,
     // "El IPC de Agosto 2026 registro una variacion mensual de 0,24%,
     //  acumulada en el ano 3,65% y en los ultimos 12 meses de 4,55%"
     re: /variacion mensual de ([-−]?[\d.,]+) ?%,? acumulada en el ano (?:de )?(?:([-−]?[\d.,]+) ?% )?y en los ultimos 12 meses (?:de )?([-−]?[\d.,]+) ?%/i,
@@ -122,7 +127,8 @@ const SERIES = [
   },
   {
     key: "ech",
-    slug: "actividad-empleo-desempleo-ech",
+    slugs: ["actividad-empleo-desempleo-ech"],
+    plazoDias: 40,
     // "la tasa de actividad se situo en 64,1%, la tasa de empleo en 59,6%
     //  y la tasa de desempleo en 7,0%"
     re: /tasa de actividad se situo en ([-−]?[\d.,]+) ?%,? la tasa de empleo en ([-−]?[\d.,]+) ?% y la tasa de desempleo en ([-−]?[\d.,]+) ?%/i,
@@ -175,8 +181,9 @@ const SERIES = [
   },
   {
     key: "ims",
-    slug: "indice-medio-salarios",
-    slugSuffix: "ims",
+    // En octubre de 2026 el INE sacó "(IMS)" del título y la dirección cambió.
+    slugs: ["indice-medio-salarios-ims", "indice-medio-salarios"],
+    plazoDias: 32,
     re: /variacion mensual de ([-−]?[\d.,]+) ?%,? acumulada en el ano (?:de )?(?:([-−]?[\d.,]+) ?% )?y en los ultimos 12 meses (?:de )?([-−]?[\d.,]+) ?%/i,
     build([mensual, acumulada = null, interanual], ctx) {
       const acum = acumulada ?? interanual;
@@ -241,9 +248,14 @@ function periodoDelTitulo(html, url) {
   };
 }
 
-function urlFor(serie, year, month) {
-  const slug = serie.slugSuffix ? `${serie.slug}-${serie.slugSuffix}` : serie.slug;
-  return `${BASE}/${slug}-${MESES[month - 1]}-${year}`;
+/** Página del informe de un mes, probando cada dirección conocida; null si no está. */
+async function buscarInforme(serie, year, month, revalidar) {
+  for (const slug of serie.slugs) {
+    const url = `${BASE}/${slug}-${MESES[month - 1]}-${year}`;
+    const html = await getHtml(url, revalidar);
+    if (html !== null) return { url, html };
+  }
+  return null;
 }
 
 // La corrida mensual de GitHub no tiene a nadie mirando: un error pasajero de
@@ -323,18 +335,22 @@ const revalidarDesde = meses.length - REVALIDAR_MESES;
 const porClave = new Map();
 // Aperturas por sexo y edad, aparte: nunca se mezclan con los totales.
 const desgloses = new Map();
+// Informes que ya tendrían que estar y no aparecieron. Un 404 puede ser "todavía
+// no salió" o "cambió la dirección": sin este control, el segundo caso pasaba
+// en silencio (el IMS de octubre de 2026 faltó así en la corrida de diciembre).
+const atrasados = [];
 const fmt = (n) => String(n).replace(".", ",");
 
 for (const serie of SERIES) {
   const periodos = new Set();
   const faltantes = [];
   for (const [idx, [year, month]] of meses.entries()) {
-    const url = urlFor(serie, year, month);
-    const html = await getHtml(url, idx >= revalidarDesde);
-    if (html === null) {
+    const informe = await buscarInforme(serie, year, month, idx >= revalidarDesde);
+    if (informe === null) {
       faltantes.push(`${year}-${String(month).padStart(2, "0")}`);
       continue;
     }
+    const { url, html } = informe;
     const texto = normalize(html);
     const { period, periodLabel } = periodoDelTitulo(html, url);
     // El informe puede referirse a un mes anterior al del slug: si cae fuera
@@ -442,11 +458,30 @@ for (const serie of SERIES) {
   if (periodos.size === 0) {
     throw new Error(`La serie ${serie.key} no devolvió ningún informe: ¿cambió la URL del INE?`);
   }
+  // Desde el primer mes que trajo, no puede faltar ninguno con el plazo vencido.
+  const primero = [...periodos].sort()[0];
+  for (const [year, month] of meses) {
+    const period = `${year}-${String(month).padStart(2, "0")}`;
+    const dias = (hoy - Date.UTC(year, month, 0)) / 86_400_000; // desde el último día del mes
+    if (period > primero && !periodos.has(period) && dias > serie.plazoDias) {
+      atrasados.push(`${serie.key.toUpperCase()}-${period}`);
+    }
+  }
   const ultimosFaltantes = faltantes.slice(-2).join(", ");
   console.log(
     `${serie.key}: ${periodos.size} informes` +
       (faltantes.length ? ` (sin publicar: ${faltantes.length}${ultimosFaltantes ? `, últimos ${ultimosFaltantes}` : ""})` : "")
   );
+}
+
+if (atrasados.length > 0) {
+  console.warn(
+    `AVISO: ya tendrían que estar publicados y no aparecen: ${atrasados.join(", ")}. Revisar si el INE cambió la dirección (campo \`slugs\`).`
+  );
+}
+// En la corrida mensual, el aviso llega al pull request y la deja en rojo.
+if (process.env.GITHUB_OUTPUT) {
+  await appendFile(process.env.GITHUB_OUTPUT, `atrasados=${atrasados.join(" ")}\n`);
 }
 
 const observaciones = [...porClave.values()];

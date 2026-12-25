@@ -24,9 +24,10 @@
 //
 // Uso: node scripts/ingest/fetch-elecciones.mjs
 
-import { access, mkdir, readFile, writeFile } from "node:fs/promises";
+import { access, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { descargarTexto, leerTexto } from "./lib/descargar.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CACHE = path.join(ROOT, "scripts", "ingest", ".cache");
@@ -119,18 +120,13 @@ const EXPECTED_MUNI_F_FA_VOTES = 19590;
 const EXPECTED_BALOTAJE_2024 = { fa: 1212833, pn: 1119537 };
 
 async function cachedDownload(name, url) {
-  await mkdir(CACHE, { recursive: true });
   const file = path.join(CACHE, name);
   if (await access(file).then(() => true, () => false)) {
     console.log(`  ${name}: usando caché`);
-    return readFile(file, "utf8");
+    return leerTexto(file);
   }
   console.log(`  ${name}: descargando…`);
-  const res = await fetch(url, { headers: UA });
-  if (!res.ok) throw new Error(`HTTP ${res.status} en ${url}`);
-  const text = await res.text();
-  await writeFile(file, text);
-  return text;
+  return descargarTexto(url, file, { headers: UA });
 }
 
 /** Parser CSV mínimo con soporte de comillas dobles. */
