@@ -1,8 +1,7 @@
 import { activeIndicators, getIndicator } from "@/data/dictionary";
-import { getObservationSource, getSource } from "@/data/sources";
-import { getDepartmentRanking, getLatest } from "@/lib/data";
-import { formatValue } from "@/lib/format";
-import { renderOgImage } from "@/lib/og";
+import { countryData, departmentData, places, sketchOf } from "@/lib/data/charts";
+import { amount, endsSentence, headline, noDash, sentence } from "@/lib/frases";
+import { renderOgImage, sketch } from "@/lib/og";
 
 // Imágenes de vista previa por indicador, en una URL propia y estable
 // (/og/indicador/<slug>.png) en vez de la convención opengraph-image de Next:
@@ -21,27 +20,24 @@ export async function GET(_req: Request, { params }: { params: Promise<{ archivo
   const indicator = getIndicator(archivo.replace(/\.png$/, ""));
   if (!indicator) return new Response("No encontrado", { status: 404 });
 
-  const latest = getLatest(indicator.id, "UY");
-  const hasValue = Boolean(latest && latest.obs.value !== null);
-  const ranking = hasValue ? [] : getDepartmentRanking(indicator.id);
-  const deptCount = ranking.length;
-  // La fuente del dato que muestra la imagen: el nacional o, si no hay, el del ranking.
-  const shown = hasValue ? latest?.obs : ranking[0]?.obs;
-  const source = shown ? getObservationSource(indicator.sourceId, shown) : getSource(indicator.sourceId);
-
+  const { latest } = countryData(indicator);
+  const departments = latest ? undefined : departmentData(indicator);
+  const source = latest?.source ?? departments?.source;
+  const drawn = sketchOf(indicator);
+  const ranked = departments
+    ? places
+        .filter((p) => departments.values[p.id] !== undefined)
+        .sort((a, b) => departments.values[b.id] - departments.values[a.id])
+    : [];
   return renderOgImage({
-    eyebrow: "Indicador",
-    title: indicator.question,
-    value:
-      hasValue && latest
-        ? formatValue(latest.obs.value!, indicator.unit, indicator.decimals)
-        : undefined,
-    valueLabel:
-      hasValue && latest ? `${indicator.unitLabel} · ${latest.obs.periodLabel}` : undefined,
-    meta: hasValue
-      ? `${indicator.name} · Fuente: ${source?.shortName ?? "oficial"}`
-      : deptCount > 0
-        ? `${indicator.name} · ${deptCount} departamentos · Fuente: ${source?.shortName ?? "oficial"}`
-        : indicator.name,
+    title: headline(indicator),
+    value: latest && amount(indicator, latest.value),
+    phrase: latest
+      ? sentence(indicator, latest.value)
+      : departments
+        ? endsSentence(indicator, departments.values, ranked)
+        : noDash(indicator.plainDefinition),
+    source: source && `${source.name}, ${source.when}`,
+    drawing: drawn && (await sketch(drawn)),
   });
 }
