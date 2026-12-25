@@ -36,12 +36,11 @@ function headersFor({ embeddable }: { embeddable: boolean }) {
   ];
 }
 
-// Los mapas de public/geo son el archivo más pesado que descarga el navegador
-// (departamentos.json: 57 KB comprimido, y lo piden la home, /mapa, /elecciones
-// y cada perfil departamental). Next los sirve con max-age=0, así que el
-// navegador revalida en CADA navegación aunque los límites no cambien nunca.
-// Un día de caché firme y una semana de stale-while-revalidate: al regenerarlos
-// con `npm run fetch:geo`, el cambio llega como mucho un día después.
+// Las formas de los mapas (public/geo) las usan la home, /mapa, /elecciones y
+// cada perfil departamental. Next las sirve con max-age=0, así que el navegador
+// revalida en CADA navegación aunque los límites no cambien nunca. Un día de
+// caché firme y una semana de stale-while-revalidate: al regenerarlas con
+// `npm run fetch:geo`, el cambio llega como mucho un día después.
 const CACHE_GEO = {
   key: "Cache-Control",
   value: "public, max-age=86400, stale-while-revalidate=604800",

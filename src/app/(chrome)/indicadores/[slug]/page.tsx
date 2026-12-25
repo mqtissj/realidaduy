@@ -1,31 +1,39 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { activeIndicators, getIndicator } from "@/data/dictionary";
-import {
-  breakdownDimensions,
-  getComparableSeries,
-  getDepartmentRanking,
-  getHistorySeries,
-  getLatest,
-  getSeries,
-  periodKind,
-} from "@/lib/data";
-import { getObservationSource, getSource } from "@/data/sources";
-import { formatNumber, formatValue } from "@/lib/format";
-import { downloadForIndicator } from "@/lib/downloads";
-import { SITE_NAME } from "@/lib/site";
+import BarRows from "@/components/charts/BarRows";
+import ChartHeading from "@/components/charts/ChartHeading";
+import GroupSection from "@/components/charts/GroupSection";
+import PovertyLine from "@/components/charts/PovertyLine";
+import SeriesBlock, { type Series } from "@/components/charts/SeriesBlock";
 import EmbedButton from "@/components/embed/EmbedButton";
+import PlaceBlock, { type PlaceMetric } from "@/components/map/PlaceBlock";
+import TerritoryTable from "@/components/map/TerritoryTable";
 import { StatusBadge } from "@/components/ui/Badge";
-import Delta from "@/components/charts/Delta";
-import ChartCard from "@/components/charts/ChartCard";
-import LineChart from "@/components/charts/LineChart";
-import RankingList from "@/components/charts/RankingList";
-import PeriodCompare from "@/components/charts/PeriodCompare";
-import BreakdownSection from "@/components/charts/BreakdownSection";
-import LineaPobreza from "@/components/charts/LineaPobreza";
-import SourceNote from "@/components/ui/SourceNote";
+import CatalogCredit from "@/components/ui/CatalogCredit";
+import Fold from "@/components/ui/Fold";
 import StateView from "@/components/ui/StateView";
+import { CATEGORIES } from "@/data/categories";
+import { dataHref, getCatalogDataset } from "@/data/catalogo";
+import { activeIndicators, getIndicator } from "@/data/dictionary";
+import { getObservationSource, getSource } from "@/data/sources";
+import { lineaPobreza, type PeriodKind } from "@/lib/data";
+import { countryData, departmentPopulation, placeMetric, places } from "@/lib/data/charts";
+import { downloadForIndicator, type Download } from "@/lib/downloads";
+import {
+  amount,
+  change,
+  endsSentence,
+  headline,
+  longPeriod as longDate,
+  noDash,
+  sentence,
+  shortPeriod,
+  type Metric,
+} from "@/lib/frases";
+import { mapFrame } from "@/lib/geo";
+import { SITE_NAME } from "@/lib/site";
+import type { Indicator, Observation } from "@/lib/types";
 
 export function generateStaticParams() {
   return activeIndicators.map((i) => ({ slug: i.slug }));
@@ -71,310 +79,218 @@ export default async function IndicadorPage({
   const indicator = getIndicator(slug);
   if (!indicator || indicator.status !== "active") notFound();
 
-  const latest = getLatest(indicator.id, "UY");
-  const source = getSource(indicator.sourceId);
-  const history = getHistorySeries(indicator.id, "UY");
-  const historyOfficial = history[0]?.status !== "SECONDARY";
-  // Tramos por fuente, para citar cada una con sus años (el PIB empalma PRISMA
-  // hasta 2016 y BCU desde 2017).
-  const historySegments: { name: string; from: string; to: string }[] = [];
-  for (const o of history) {
-    const name = getObservationSource(indicator.sourceId, o)?.shortName ?? "";
-    const last = historySegments[historySegments.length - 1];
-    if (last?.name === name) last.to = o.period;
-    else historySegments.push({ name, from: o.period, to: o.period });
-  }
-  const historySourceLine =
-    historySegments.length === 1
-      ? `${historySegments[0].name} · ${historySegments[0].from}–${historySegments[0].to}`
-      : historySegments.map((s) => `${s.name} ${s.from}–${s.to}`).join(" y ");
-  // Serie mensual oficial: va cuando no hay serie anual (salarios, empleo,
-  // actividad) y también ANTES de una serie anual secundaria (Banco Mundial),
-  // que no coincide con la cifra oficial del INE. Cada granularidad en su
-  // propio gráfico: nunca se mezclan.
-  const monthly =
-    history.length >= 4 && historyOfficial
-      ? []
-      : getSeries(indicator.id, "UY", { periodLength: 7 }).filter((o) => o.status !== "SECONDARY");
-  const showMonthly = monthly.length >= 4;
-  const showHistory = history.length >= 4;
-  const monthlyFirst = monthly[0];
-  const monthlyLast = monthly[monthly.length - 1];
-  // "Agosto 2026" → "ago 2026": el eje tiene lugar para pocas letras.
-  const monthShort = (o: (typeof monthly)[number]) =>
-    `${o.periodLabel.slice(0, 3).toLowerCase()} ${o.period.slice(0, 4)}`;
-  // Mismo mes de cada año (las mipymes de ANDE): se lee como serie anual.
-  const sameMonth = monthly.length > 0 && monthly.every((o) => o.period.slice(5) === monthlyLast.period.slice(5));
-  const monthName = monthlyLast?.periodLabel.split(" ")[0].toLowerCase();
-  const ranking = indicator.geographicLevel.includes("departamento")
-    ? getDepartmentRanking(indicator.id)
-    : [];
+  const metric: Metric = { slug: indicator.slug, unit: indicator.unit, decimals: indicator.decimals };
+  const { latest, fine, annual, yearAgo } = countryData(indicator);
+  const place = placeMetric(indicator);
+  const category = CATEGORIES.find((c) => c.id === indicator.category);
   const csv = downloadForIndicator(indicator.slug);
-  // Dos períodos de la misma granularidad, elegidos por el lector (país).
-  const comparable = getComparableSeries(
-    indicator.id,
-    "UY",
-    (o) => getObservationSource(indicator.sourceId, o)?.shortName ?? ""
+
+  // Cada granularidad en su propia vista: la mensual del INE y la anual del Banco
+  // Mundial no se empalman nunca.
+  const series: Series[] = [];
+  if (fine) series.push({ label: STEP[fine.kind], points: fine.points, source: fine.source });
+  if (annual)
+    series.push({
+      label: STEP.anual,
+      points: annual.points,
+      source: annual.source,
+      warning:
+        annual.secondary && latest
+          ? `Es la serie larga, para ver la evolución. No se empalma con el dato de arriba, que es de ${latest.source.name}.`
+          : undefined,
+    });
+
+  const meaning = (
+    <div>
+      <h2 className="h-ch">Qué significa</h2>
+      <p>{noDash(indicator.plainDefinition)}</p>
+    </div>
   );
-  const PLURAL = { mensual: "meses", trimestral: "trimestres", semestral: "semestres", anual: "años" };
-  const kinds = comparable.map((c) => PLURAL[c.kind]);
-  const kindsText = kinds.length > 1 ? `${kinds.slice(0, -1).join(", ")} o ${kinds[kinds.length - 1]}` : kinds[0];
+  const caution = indicator.comparability ? (
+    <div>
+      <h2 className="h-ch">Ojo al comparar</h2>
+      <p>{noDash(indicator.comparability)}</p>
+      <p className="fuente">
+        <Link href="/fuentes#comparabilidad">Cómo se manejan los cambios de metodología</Link>
+      </p>
+    </div>
+  ) : null;
+  // Con un solo dato previo no hay serie, pero se pueden poner los dos lado a lado.
+  const pairOnly = series.length === 0 && latest?.prev !== undefined;
 
   return (
-    <div className="mx-auto max-w-4xl px-4 py-8 md:px-6 md:py-10">
-      <nav aria-label="Miga de pan" className="text-sm text-ink-faint">
-        <Link className="hover:text-primary" href="/indicadores">
-          Indicadores
-        </Link>{" "}
-        / <span className="text-ink-soft">{indicator.name}</span>
-      </nav>
-      <h1 className="mt-2 font-display text-3xl font-bold md:text-4xl">{indicator.question}</h1>
-      <p className="mt-1 text-ink-faint">{indicator.name}</p>
-
-      {/* Lo que un medio necesita: el dato crudo y el gráfico embebible. */}
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {csv && csv.rows > 0 ? (
-          <a
-            href={`/datos/${csv.file}`}
-            download
-            className="pressable inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-soft transition-colors hover:border-celeste hover:text-primary"
-          >
-            <svg
-              aria-hidden
-              width="13"
-              height="13"
-              viewBox="0 0 16 16"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.6"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            >
-              <path d="M8 1.8v8.4" />
-              <path d="M4.6 7.2 8 10.6l3.4-3.4" />
-              <path d="M2.2 13.2h11.6" />
-            </svg>
-            Descargar CSV · {formatNumber(csv.rows)} filas
-          </a>
-        ) : null}
-        {ranking.length >= 2 ? (
-          <EmbedButton
-            title={indicator.name}
-            options={[
-              { label: "Mapa", path: `/embed/mapa/${indicator.slug}`, height: 660 },
-              { label: "Ranking", path: `/embed/ranking/${indicator.slug}`, height: 860 },
-            ]}
-          />
-        ) : null}
-      </div>
-
-      {/* Último dato */}
-      <section aria-labelledby="ultimo-dato" className="mt-6">
-        <h2 id="ultimo-dato" className="sr-only">
-          Último dato disponible
-        </h2>
-        {latest && latest.obs.value !== null ? (
-          <div className="rounded-2xl border border-line bg-surface p-5 shadow-card">
-            <div className="flex flex-wrap items-baseline gap-x-4 gap-y-2">
-              <p className="tnum font-display text-5xl font-bold">
-                {formatValue(latest.obs.value, indicator.unit, indicator.decimals)}
-              </p>
-              {latest.delta !== undefined ? (
-                <Delta
-                  delta={latest.delta}
-                  indicator={indicator}
-                  prevLabel={latest.prev?.periodLabel}
-                />
-              ) : null}
-            </div>
-            <p className="mt-1 text-sm text-ink-soft">{indicator.unitLabel}</p>
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs text-ink-faint">
-              <span>
-                {latest.obs.periodLabel} · {getObservationSource(indicator.sourceId, latest.obs)?.shortName}
-              </span>
-              <StatusBadge status={latest.obs.status} />
-            </div>
-            {latest.obs.notes ? (
-              <p className="mt-2 text-sm text-ink-soft">{latest.obs.notes}</p>
-            ) : null}
+    <>
+      <section className="ancho sec arriba" aria-labelledby="titulo">
+        <nav className="miga" aria-label="Estás en">
+          <Link href="/indicadores">Indicadores</Link>
+          <span aria-hidden="true">/</span>
+          <Link href={`/indicadores#${indicator.category}`}>{category?.name}</Link>
+        </nav>
+        <div className="ind-g">
+          <div className="ind-t">
+            <h1 id="titulo">{headline(indicator)}</h1>
+            {latest ? (
+              <>
+                <p className="cifra enorme">{amount(metric, latest.value)}</p>
+                <p className="dicho grande">{sentence(metric, latest.value) ?? noDash(indicator.plainDefinition)}</p>
+                {yearAgo ? (
+                  <p>
+                    Un año antes era {amount(metric, yearAgo.value)}: {change(metric, yearAgo.value, latest.value)}.
+                  </p>
+                ) : null}
+                <p className="fuente">
+                  <a href={latest.source.href} target="_blank" rel="noopener noreferrer">
+                    {latest.source.name}
+                  </a>
+                  , {latest.source.when} <StatusBadge status={latest.obs.status} />
+                </p>
+              </>
+            ) : place ? (
+              <>
+                <p className="dicho grande">{endsSentence(metric, place.values, ranked(place))}</p>
+                <p className="fuente">
+                  <a href={place.source.href} target="_blank" rel="noopener noreferrer">
+                    {place.source.name}
+                  </a>
+                  , {place.source.when}. Este dato existe por departamento, no para todo el país.
+                </p>
+              </>
+            ) : (
+              <StateView kind="pending" />
+            )}
           </div>
-        ) : indicator.geographicLevel.includes("pais") ? (
-          <StateView kind="pending" />
-        ) : (
-          <div className="rounded-2xl border border-line bg-surface p-4 text-sm text-ink-soft shadow-card">
-            Este indicador se publica por departamento: el detalle está en el ranking de más
-            abajo.
-          </div>
-        )}
-      </section>
-
-      {/* ¿Qué significa? */}
-      <section aria-labelledby="que-significa" className="mt-6">
-        <div className="rounded-2xl border-l-4 border-primary bg-primary-soft/60 px-4 py-3">
-          <h2 id="que-significa" className="text-sm font-bold uppercase tracking-wide text-primary">
-            ¿Qué significa?
-          </h2>
-          <p className="mt-1 text-ink">{indicator.plainDefinition}</p>
-        </div>
-      </section>
-
-      {/* Nota metodológica a la vista: qué cambió y cómo afecta comparar. */}
-      {indicator.comparability ? (
-        <section aria-labelledby="ojo-al-comparar" className="mt-4">
-          <div className="rounded-2xl border border-line bg-surface px-4 py-3">
-            <h2 id="ojo-al-comparar" className="text-sm font-bold uppercase tracking-wide text-ink-soft">
-              Ojo al comparar
-            </h2>
-            <p className="mt-1 text-sm text-ink">{indicator.comparability}</p>
-            <p className="mt-2 text-xs text-ink-faint">
-              <Link className="underline hover:text-primary" href="/fuentes#comparabilidad">
-                Cómo se manejan los cambios de metodología
-              </Link>
-            </p>
-          </div>
-        </section>
-      ) : null}
-
-      {/* Evolución */}
-      <section aria-labelledby="evolucion" className="mt-8">
-        <h2 id="evolucion" className="sr-only">
-          Evolución histórica
-        </h2>
-        {showMonthly ? (
-          <ChartCard
-            question={`${indicator.question} — evolución`}
-            subtitle={sameMonth ? `Dato de ${monthName} de cada año` : "Serie mensual oficial"}
-            sourceLine={`Fuente: ${source?.shortName} · ${monthlyFirst.periodLabel}–${monthlyLast.periodLabel} · ${sameMonth ? `${monthName.charAt(0).toUpperCase()}${monthName.slice(1)} de cada año` : "Serie mensual"}`}
-            table={{
-              caption: `Evolución mensual de ${indicator.name}`,
-              head: ["Mes", indicator.name],
-              rows: monthly.map((o) => [
-                o.periodLabel,
-                formatValue(o.value!, indicator.unit, indicator.decimals),
-              ]),
-            }}
-          >
-            <LineChart
-              data={monthly.map((o) => ({ x: sameMonth ? o.period.slice(0, 4) : monthShort(o), y: o.value! }))}
-              unit={indicator.unit}
-              decimals={indicator.decimals}
+          {series.length > 0 ? (
+            <SeriesBlock
+              metric={metric}
+              name={indicator.name}
+              question={headline(indicator)}
+              series={series}
+              exportName={`${indicator.slug}-evolucion`}
             />
-          </ChartCard>
-        ) : null}
-        {showHistory ? (
-          <div className={showMonthly ? "mt-6" : undefined}>
-            <ChartCard
-              question={`${indicator.question} — evolución`}
-              subtitle={
-                historyOfficial
-                  ? "Serie anual oficial"
-                  : "Serie anual comparable (fuente secundaria internacional)"
-              }
-              sourceLine={`Fuente: ${historySourceLine} · Serie anual`}
-              note={[...new Set(history.map((o) => o.notes).filter(Boolean))].join(" ")}
-              table={{
-                caption: `Evolución anual de ${indicator.name}`,
-                head: ["Año", indicator.name],
-                rows: history.map((o) => [
-                  o.period,
-                  formatValue(o.value!, indicator.unit, indicator.decimals),
-                ]),
-              }}
-            >
-              <LineChart
-                data={history.map((o) => ({ x: o.period, y: o.value! }))}
-                unit={indicator.unit}
-                decimals={indicator.decimals}
-              />
-            </ChartCard>
-          </div>
-        ) : null}
-        {!showMonthly && !showHistory ? (
-          indicator.geographicLevel.includes("pais") ? (
-            <StateView
-              kind="pending"
-              detail={`La serie histórica oficial (${source?.shortName}) se ingerirá y validará antes de publicarse.`}
-            />
-          ) : (
-            <p className="text-sm text-ink-faint">
-              La serie histórica {indicator.availableFrom ? `(${indicator.availableFrom}–hoy) ` : ""}
-              está disponible en la fuente; el gráfico de evolución se sumará en una próxima
-              versión.
-            </p>
-          )
-        ) : null}
-      </section>
-
-      {/* Comparar dos períodos */}
-      {comparable.length > 0 ? (
-        <section aria-labelledby="comparar-periodos" className="mt-8">
-          <h2 id="comparar-periodos" className="font-display text-2xl font-bold">
-            Compará dos períodos
-          </h2>
-          <p className="mt-1 text-sm text-ink-faint">
-            Elegí dos {kindsText} del país y mirá cuánto cambió.
-          </p>
-          <div className="mt-4">
-            <PeriodCompare
-              indicator={indicator}
-              series={comparable}
-              defaultKind={latest ? periodKind(latest.obs.period) : undefined}
-            />
-          </div>
-        </section>
-      ) : null}
-
-      {/* Aperturas: por sexo, por edad */}
-      {breakdownDimensions(indicator.id).map((d) => (
-        <BreakdownSection key={d} indicator={indicator} dimension={d} />
-      ))}
-
-      {indicator.id === "pobreza-personas" || indicator.id === "pobreza-hogares" ? <LineaPobreza /> : null}
-
-      {/* Por departamento */}
-      <section aria-labelledby="por-departamento" className="mt-8">
-        <h2 id="por-departamento" className="font-display text-2xl font-bold">
-          Por departamento
-        </h2>
-        <div className="mt-4">
-          {ranking.length > 0 ? (
-            <ChartCard
-              question={`¿Dónde ${indicator.id === "poblacion" ? "vive más gente" : "es mayor"}?`}
-              subtitle={`${indicator.name} por departamento`}
-              sourceLine={`Fuente: ${getObservationSource(indicator.sourceId, ranking[0].obs)?.name} · ${ranking[0].obs.periodLabel}`}
-              table={{
-                caption: `${indicator.name} por departamento`,
-                head: ["Departamento", indicator.name],
-                rows: ranking.map((r) => [
-                  r.territory.name,
-                  formatValue(r.obs.value!, indicator.unit, indicator.decimals),
-                ]),
-              }}
-            >
-              <RankingList
-                entries={ranking.map((r) => ({
-                  label: r.territory.name,
-                  href: `/departamentos/${r.territory.slug}`,
-                  value: r.obs.value!,
-                  display: formatNumber(r.obs.value!, indicator.decimals),
+          ) : pairOnly ? (
+            <div className="ind-d">
+              <BarRows
+                className="pareja"
+                label={`${indicator.name}: los dos últimos datos`}
+                rows={[latest!.prev!, { period: latest!.obs.period, value: latest!.value }].map((p, k) => ({
+                  name: shortPeriod(p.period),
+                  value: p.value,
+                  text: amount(metric, p.value),
+                  tone: k ? "hoy" : undefined,
                 }))}
               />
-            </ChartCard>
-          ) : indicator.geographicLevel.includes("departamento") ? (
-            <StateView kind="nodata-departamental" />
+            </div>
           ) : (
-            <StateView
-              kind="nodata"
-              detail="Este indicador se publica únicamente a nivel nacional."
-            />
+            <div className="ind-d textos">
+              {meaning}
+              {caution}
+            </div>
           )}
         </div>
       </section>
 
-      {/* Fuente */}
-      <section className="mt-8">
-        <SourceNote indicator={indicator} obs={latest?.obs} />
-      </section>
-    </div>
+      {series.length > 0 || pairOnly ? (
+        <section className="ancho sec dos" aria-label="Cómo leerlo">
+          {meaning}
+          {caution}
+        </section>
+      ) : null}
+
+      <GroupSection indicator={indicator} />
+
+      {indicator.id === "pobreza-personas" || indicator.id === "pobreza-hogares" ? (
+        <PovertyLine
+          rows={lineaPobreza.filas}
+          when={lineaPobreza.periodLabel}
+          sourceUrl={lineaPobreza.sourceUrl}
+        />
+      ) : null}
+
+      {place ? (
+        <section className="ancho sec" aria-labelledby="por-departamento" data-share-card>
+          <ChartHeading
+            id="por-departamento"
+            title="Por departamento"
+            exportTitle={`${indicator.name} por departamento`}
+          />
+          <PlaceBlock frame={mapFrame("departamentos")} places={places} metrics={[place]} linkSource={false} />
+          <Fold summary="Ver los datos en una tabla">
+            <TerritoryTable
+              metric={place}
+              places={places}
+              population={departmentPopulation}
+              profileBase="/departamentos"
+            />
+          </Fold>
+        </section>
+      ) : null}
+
+      <Method indicator={indicator} obs={latest?.obs} csv={csv} embeddable={place !== undefined} />
+    </>
+  );
+}
+
+const STEP: Record<PeriodKind, string> = {
+  mensual: "Por mes",
+  trimestral: "Por trimestre",
+  semestral: "Por semestre",
+  anual: "Por año",
+};
+
+const ranked = (m: PlaceMetric) =>
+  places.filter((p) => m.values[p.id] !== undefined).sort((a, b) => m.values[b.id] - m.values[a.id]);
+
+/** Cómo se mide y de dónde sale: la procedencia completa del dato que se muestra arriba. */
+function Method({
+  indicator,
+  obs,
+  csv,
+  embeddable,
+}: {
+  indicator: Indicator;
+  obs?: Observation;
+  csv?: Download;
+  embeddable: boolean;
+}) {
+  const source = obs ? getObservationSource(indicator.sourceId, obs) : getSource(indicator.sourceId);
+  const original = obs?.sourceUrl ?? indicator.sourceUrl;
+  const inCatalog = getCatalogDataset(original) !== undefined;
+  return (
+    <section className="ancho sec dos" aria-label="Método y fuente">
+      <div>
+        <h2 className="h-ch">Cómo se mide</h2>
+        <p>{noDash(indicator.methodology)}</p>
+        {obs?.notes ? <p className="fuente">{noDash(obs.notes).replace(/ · /g, ". ")}</p> : null}
+      </div>
+      <div>
+        <h2 className="h-ch">De dónde sale</h2>
+        <p>{source ? noDash(source.name) : indicator.sourceId}.</p>
+        {inCatalog ? (
+          <p className="fuente">
+            Sale del <CatalogCredit sourceUrl={original} />.
+          </p>
+        ) : null}
+        <p className="fuente">Lo trajimos el {longDate(obs?.retrievedAt ?? indicator.lastUpdated)}.</p>
+        <div className="botones">
+          <a className="btn" href={dataHref(original)} target="_blank" rel="noopener noreferrer">
+            Ir a la fuente
+          </a>
+          {csv && csv.rows > 0 ? (
+            <a className="btn hueco" href={`/datos/${csv.file}`} download>
+              Descargar CSV
+            </a>
+          ) : null}
+          {embeddable ? (
+            <EmbedButton
+              title={indicator.name}
+              options={[
+                { label: "Mapa", path: `/embed/mapa/${indicator.slug}`, height: 660 },
+                { label: "Ranking", path: `/embed/ranking/${indicator.slug}`, height: 860 },
+              ]}
+            />
+          ) : null}
+        </div>
+      </div>
+    </section>
   );
 }

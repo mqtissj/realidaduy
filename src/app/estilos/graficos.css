@@ -1,0 +1,432 @@
+/* Los gráficos son tres: línea o columnas para el tiempo, barras para comparar y
+   el mapa para ubicar (mapa.css). Azul: lo último. Celeste: lo de antes. Negro:
+   contra qué se compara. */
+.gr,
+.barra,
+.partes,
+.mapa,
+.ubicacion,
+.silueta,
+.portada {
+  overflow: visible;
+  max-width: none;
+}
+
+.gr text,
+.barra text,
+.partes text {
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
+}
+
+.g-linea {
+  fill: none;
+  stroke: var(--color-celeste-deep);
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.chica .g-linea,
+.mini .g-linea {
+  stroke-width: 2.25;
+}
+
+.g-area {
+  fill: var(--color-primary-soft);
+}
+
+.g-banda {
+  fill: var(--color-celeste-soft);
+}
+
+.g-hoy {
+  fill: var(--color-primary);
+}
+
+.g-antes {
+  fill: var(--color-surface);
+  stroke: var(--color-celeste-deep);
+  stroke-width: 2;
+}
+
+.g-base {
+  fill: none;
+  stroke: var(--color-control-line);
+}
+
+.g-reja {
+  fill: none;
+  stroke: var(--color-line);
+}
+
+.g-barra,
+.ba {
+  fill: var(--color-celeste);
+}
+
+.g-barra.elegida {
+  fill: var(--color-celeste-deep);
+}
+
+.g-barra.hoy,
+.ba.hoy {
+  fill: var(--color-primary);
+}
+
+.ba.otro {
+  fill: var(--color-celeste-deep);
+}
+
+.ba.resto {
+  fill: #8a8a8a;
+}
+
+.g-num {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--color-ink-soft);
+}
+
+.g-num.fuerte {
+  font-size: 16px;
+  font-weight: 700;
+  fill: var(--color-primary);
+}
+
+.g-num.ultimo {
+  font-size: 18px;
+  font-weight: 700;
+  fill: var(--color-primary);
+}
+
+.g-eje {
+  font-size: 13px;
+  fill: var(--color-ink-soft);
+}
+
+.g-reft {
+  font-size: 14px;
+  font-weight: 600;
+  fill: var(--color-ink);
+}
+
+.g-ref-b {
+  stroke: var(--fondo);
+  stroke-width: 5;
+}
+
+.g-ref {
+  stroke: var(--color-ink);
+  stroke-width: 2;
+}
+
+.g-margen {
+  fill: none;
+  stroke: var(--color-ink);
+  stroke-width: 1.5;
+}
+
+.g-margen.borde {
+  stroke: var(--fondo);
+  stroke-width: 4.5;
+}
+
+.g-riel {
+  stroke: var(--color-line);
+  stroke-width: 2;
+}
+
+.rotulos {
+  transition: opacity 0.12s;
+}
+
+.leyendo .rotulos {
+  opacity: 0.18;
+}
+
+.guia path {
+  stroke: var(--color-ink);
+  stroke-width: 1;
+}
+
+.guia circle {
+  fill: var(--color-primary);
+  stroke: var(--color-surface);
+  stroke-width: 2;
+}
+
+.guia text {
+  font-size: 15px;
+  font-weight: 700;
+  fill: var(--color-ink);
+  text-anchor: middle;
+}
+
+.col {
+  fill: transparent;
+  cursor: crosshair;
+}
+
+/* El alto va en el CSS y no en el dibujo: así no salta la página cuando el
+   navegador lo vuelve a trazar a su ancho. */
+.dib {
+  height: var(--alto);
+  max-width: 100%;
+}
+
+.dib .gr {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tiempo {
+  touch-action: pan-y;
+  margin-top: 1.5rem;
+}
+
+.tiempo:focus-visible {
+  outline-offset: 6px;
+}
+
+/* La leyenda de varias líneas, con el número de cada una */
+.grupo-l {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  color: var(--color-ink-soft);
+}
+
+.grupo-l > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.grupo-l > b {
+  min-width: 5.2em;
+}
+
+.grupo-l b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+/* Barras: un renglón por cosa. --n es el ancho del nombre; --cola, el lugar para
+   el número de la barra más larga; --t, la columna de números cuando van antes. */
+.filas {
+  --n: 150px;
+  --cola: 72px;
+  margin: 1.25rem 0 0.9rem;
+}
+
+.filas li > * {
+  display: grid;
+  grid-template-columns: var(--n) minmax(0, 1fr);
+  gap: 0 14px;
+  align-items: center;
+  position: relative;
+}
+
+.fi-n {
+  line-height: 1.2;
+}
+
+.fi-n small {
+  display: block;
+  font-size: 0.88rem;
+  color: var(--color-ink-faint);
+}
+
+.barra {
+  width: calc(100% - var(--cola));
+  height: 30px;
+}
+
+.fi-ref .barra {
+  height: 28px;
+}
+
+.fi-esc .barra {
+  height: 22px;
+}
+
+.en-columna {
+  --t: 50px;
+  --cola: 0px;
+}
+
+.en-columna.largo {
+  --t: 78px;
+}
+
+.en-columna li > * {
+  grid-template-columns: var(--n) var(--t) minmax(0, 1fr);
+}
+
+.fi-t {
+  font-size: 0.97rem;
+  font-weight: 700;
+  color: var(--color-primary);
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+/* El borde del color del fondo corta la raya del país cuando pasa por atrás del número. */
+.fi-v {
+  font-size: 15.5px;
+  font-weight: 700;
+  fill: var(--color-primary);
+  paint-order: stroke;
+  stroke: var(--fondo);
+  stroke-width: 7px;
+  stroke-linejoin: round;
+}
+
+.filas a:hover .fi-n {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.orden {
+  --n: 118px;
+}
+
+.orden li[data-dep] {
+  transition: background-color 0.12s;
+}
+
+.orden li.sobre,
+.orden li.elegida,
+.orden li[data-dep]:hover {
+  background: var(--color-primary-soft);
+  --fondo: var(--color-primary-soft);
+}
+
+.orden li.elegida .fi-n {
+  font-weight: 700;
+}
+
+.orden .ba.t1,
+.orden .ba.t2 {
+  stroke: var(--color-celeste);
+  stroke-width: 1;
+}
+
+.orden li > a {
+  padding-inline: 8px;
+  margin-inline: -8px;
+}
+
+.pareja {
+  --n: 92px;
+}
+
+.votos {
+  --n: 230px;
+  --cola: 150px;
+  margin-top: 1.75rem;
+}
+
+.votos .barra {
+  height: 46px;
+}
+
+.votos .barra rect {
+  height: 32px;
+  y: 7px;
+}
+
+.votos .fi-v {
+  font: 700 24px var(--font-display);
+  transform: translateY(10px);
+}
+
+.votos .fi-n {
+  font-weight: 600;
+}
+
+.votos .fi-n small {
+  font-weight: 400;
+}
+
+.lista {
+  --n: 170px;
+  --cola: 60px;
+}
+
+.partes {
+  width: 100%;
+}
+
+.partes rect {
+  stroke: var(--color-surface);
+  stroke-width: 1.5;
+}
+
+/* Negro y no la tinta: sobre el verde de la Coalición la tinta queda en 4,3 a 1. */
+.pa-v {
+  font-size: 15px;
+  font-weight: 700;
+  fill: #000;
+}
+
+.pa-v.clara {
+  fill: #fff;
+}
+
+@media (max-width: 719px) {
+  .dib {
+    height: var(--alto-c, var(--alto));
+  }
+  .votos {
+    --n: 0px;
+    --cola: 118px;
+  }
+  .votos li > * {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .votos .barra {
+    height: 40px;
+  }
+  .votos .barra rect {
+    height: 26px;
+  }
+  .votos .fi-v {
+    font-size: 20px;
+    transform: translateY(4px);
+  }
+  .votos li + li {
+    margin-top: 10px;
+  }
+  .lista {
+    --n: 138px;
+  }
+  .lista .fi-n {
+    padding-block: 3px;
+  }
+  .pa-v.angosta {
+    display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .filas,
+  .orden,
+  .lista {
+    --n: 98px;
+  }
+  .votos {
+    --n: 0px;
+  }
+  .en-columna.largo {
+    --t: 72px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .barra .ba {
+    transition: fill 0.2s;
+  }
+}

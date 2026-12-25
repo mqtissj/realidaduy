@@ -1,0 +1,577 @@
+/* Lo que usan todas las páginas. Todo es recto: las barras, los botones y las
+   láminas. Lo único redondo es el valor marcado en una línea. */
+
+h1:focus,
+main:focus {
+  outline: none;
+}
+
+/* Primer Tab de la página */
+.saltar {
+  position: absolute;
+  left: -999px;
+  top: 8px;
+  z-index: 60;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  padding: 12px 16px;
+  font-weight: 600;
+}
+
+.saltar:focus {
+  left: 8px;
+}
+
+/* Medidas de página */
+main {
+  padding-bottom: var(--aire);
+}
+
+.ancho {
+  width: min(1200px, 100% - var(--lado) * 2);
+  margin-inline: auto;
+}
+
+.sec {
+  padding-block: var(--aire) 0;
+}
+
+.sec.arriba {
+  padding-top: clamp(2.25rem, 4.5vw, 4rem);
+}
+
+.sec.junto {
+  padding-top: clamp(2.5rem, 5vw, 4rem);
+}
+
+/* Cómo se escribe un dato */
+.h-ch {
+  font-size: 1.45rem;
+  margin-bottom: 0.5rem;
+}
+
+.intro {
+  font-size: 1.2rem;
+  line-height: 1.5;
+  color: var(--color-ink-soft);
+  max-width: 40em;
+  margin-top: 0.85rem;
+}
+
+.cifra {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 2.6rem;
+  line-height: 1;
+  letter-spacing: -0.012em;
+  color: var(--color-primary);
+}
+
+.cifra.enorme {
+  font-size: clamp(4rem, 2.5rem + 6vw, 7rem);
+  letter-spacing: -0.03em;
+}
+
+.dicho {
+  color: var(--color-ink-soft);
+  text-wrap: pretty;
+}
+
+.dicho.grande {
+  font-size: 1.35rem;
+  line-height: 1.4;
+  color: var(--color-ink);
+  max-width: 26em;
+}
+
+.fuente {
+  font-size: 0.9rem;
+  color: var(--color-ink-faint);
+}
+
+.fuente a,
+.intro a,
+.prosa a:not(.btn),
+.tabla a {
+  text-decoration: underline;
+  text-decoration-color: var(--color-celeste);
+  text-underline-offset: 3px;
+}
+
+.fuente a:hover,
+.intro a:hover,
+.prosa a:not(.btn):hover,
+.tabla a:hover {
+  color: var(--color-primary);
+  text-decoration-color: currentColor;
+}
+
+.lectura {
+  font-size: 1.1rem;
+  max-width: 44em;
+  text-wrap: pretty;
+}
+
+/* Texto corrido: la metodología, los términos, la privacidad */
+.prosa {
+  max-width: 44em;
+  color: var(--color-ink-soft);
+}
+
+.prosa > * + *,
+.prosa section > * + * {
+  margin-top: 0.85em;
+}
+
+.prosa :is(h1, h2, h3, strong) {
+  color: var(--color-ink);
+}
+
+.prosa h2 {
+  margin-top: 2.5rem;
+}
+
+.prosa h3 {
+  margin-top: 1.75rem;
+}
+
+.prosa :is(ul, ol) {
+  list-style: disc;
+  padding-left: 1.15em;
+}
+
+.prosa ol {
+  list-style: decimal;
+  padding-left: 1.4em;
+}
+
+.prosa li + li {
+  margin-top: 0.35em;
+}
+
+.prosa strong {
+  font-weight: 600;
+}
+
+.prosa > h2:first-child {
+  margin-top: 0;
+}
+
+code {
+  font-size: 0.86em;
+  background: var(--color-primary-soft);
+  color: var(--color-ink);
+  padding: 1px 5px;
+  overflow-wrap: anywhere;
+}
+
+pre {
+  overflow-x: auto;
+  padding: 16px 18px;
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+}
+
+pre code {
+  padding: 0;
+  background: none;
+  overflow-wrap: normal;
+}
+
+.pto {
+  flex: none;
+  display: inline-block;
+  vertical-align: -1px;
+}
+
+/* Botones, fichas y segmentos: rectos a propósito */
+.btn {
+  display: inline-block;
+  background: var(--color-primary);
+  color: #fff;
+  font-weight: 600;
+  padding: 12px 20px;
+  border-radius: var(--radius-ui);
+  white-space: nowrap;
+  transition:
+    background-color 0.15s,
+    transform 0.1s;
+}
+
+.btn:hover {
+  background: var(--color-primary-hover);
+}
+
+.btn:active {
+  transform: translateY(1px);
+}
+
+.btn.hueco {
+  background: transparent;
+  color: var(--color-primary);
+  box-shadow: inset 0 0 0 1.5px var(--color-control-line);
+}
+
+.btn.hueco:hover {
+  background: var(--color-primary-soft);
+}
+
+.btn.claro {
+  background: #fff;
+  color: var(--color-primary);
+}
+
+.btn.claro:hover {
+  background: var(--color-celeste-soft);
+}
+
+.btn.linea-clara {
+  background: transparent;
+  color: #fff;
+  box-shadow: inset 0 0 0 1.5px var(--color-celeste);
+}
+
+.btn.linea-clara:hover {
+  background: var(--color-primary-hover);
+}
+
+/* Los que acompañan a un gráfico: descargar la imagen, copiar el código */
+.btn.chico {
+  padding: 7px 13px;
+  font-size: 0.95rem;
+}
+
+.btn svg {
+  display: inline-block;
+  vertical-align: -2px;
+  margin-right: 7px;
+}
+
+.btn:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* Lo que se abre abajo de un botón */
+.ventana {
+  position: absolute;
+  top: calc(100% + 8px);
+  z-index: 30;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-ui);
+  box-shadow: var(--shadow-overlay);
+  padding: 14px;
+}
+
+.botones {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 1.75rem;
+}
+
+.seg {
+  display: inline-flex;
+  flex-wrap: wrap;
+  border-radius: var(--radius-ui);
+  box-shadow: inset 0 0 0 1.5px var(--color-control-line);
+  background: var(--color-surface);
+}
+
+.seg button {
+  border: 0;
+  background: transparent;
+  padding: 10px 16px;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+  border-radius: var(--radius-ui);
+}
+
+.seg button:hover {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.seg button[aria-pressed="true"],
+.seg button[aria-selected="true"] {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.mandos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+  align-items: end;
+  margin: 1.5rem 0 1.75rem;
+}
+
+.elegir {
+  display: grid;
+  gap: 4px;
+}
+
+.elegir span {
+  font-size: 0.9rem;
+  color: var(--color-ink-soft);
+  font-weight: 600;
+}
+
+.elegir select {
+  appearance: none;
+  min-height: 44px;
+  padding: 9px 42px 9px 14px;
+  border: 1.5px solid var(--color-control-line);
+  border-radius: var(--radius-ui);
+  background: var(--color-surface)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%231e3a5f' stroke-width='2'/%3E%3C/svg%3E")
+    no-repeat right 14px center;
+  font-weight: 600;
+  color: var(--color-primary);
+  cursor: pointer;
+  max-width: 100%;
+}
+
+.elegir select:hover {
+  border-color: var(--color-primary);
+}
+
+.fichas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 1.5rem 0 0.75rem;
+  align-items: center;
+}
+
+.fichas button {
+  border: 0;
+  background: var(--color-surface);
+  box-shadow: inset 0 0 0 1.5px var(--color-control-line);
+  padding: 9px 14px;
+  min-height: 44px;
+  border-radius: var(--radius-ui);
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  cursor: pointer;
+}
+
+.fichas button:hover {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.fichas button[aria-pressed="true"] {
+  background: var(--color-primary);
+  box-shadow: none;
+  color: #fff;
+}
+
+.fichas a {
+  padding: 9px 10px;
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  text-decoration-color: var(--color-celeste);
+}
+
+/* Mapa o ranking para insertar en otro sitio (el iframe tiene el alto fijo) */
+.pieza {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+  padding: 16px 18px 12px;
+  background: var(--color-surface);
+  --fondo: var(--color-surface);
+}
+
+.pieza h1 {
+  font-size: 1.45rem;
+}
+
+.pieza h1 + p {
+  margin-top: 2px;
+  color: var(--color-ink-soft);
+}
+
+.pie-pieza {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  margin-top: 14px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-line);
+}
+
+.pie-pieza a {
+  font-weight: 600;
+  color: var(--color-primary);
+}
+
+/* Franja blanca: lo único que separa un tema de otro */
+.banda,
+.mosaico li {
+  --fondo: var(--color-surface);
+}
+
+.banda {
+  background: var(--color-surface);
+  border-block: 1px solid var(--color-line);
+  margin-top: var(--aire);
+}
+
+.banda > .sec {
+  padding-block: clamp(3rem, 6vw, 5.5rem);
+}
+
+/* Título de un gráfico con su botón de imagen a la derecha */
+.titulo-g {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.titulo-g > :first-child {
+  flex: 1 1 16rem;
+  min-width: 0;
+}
+
+.pliegue {
+  margin-top: 0.9rem;
+}
+
+.pliegue summary {
+  display: inline-block;
+  padding: 8px 0;
+  font-weight: 600;
+  color: var(--color-primary);
+  cursor: pointer;
+  list-style: none;
+}
+
+.pliegue summary::-webkit-details-marker {
+  display: none;
+}
+
+.pliegue summary::after {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin: 0 3px 3px 10px;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+  transition: transform 0.15s;
+}
+
+.pliegue[open] summary::after {
+  transform: translateY(4px) rotate(225deg);
+}
+
+.pliegue summary:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.pliegue .tablewrap {
+  margin-top: 0.5rem;
+}
+
+/* Tablas: un solo estilo para todo el sitio */
+.tablewrap {
+  overflow-x: auto;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  /* Como ítem de grid o flex tiene que poder encogerse: si no, la tabla de
+     adentro estira la pista y desborda la página entera. */
+  min-width: 0;
+  max-width: 100%;
+}
+
+.tablewrap.baja {
+  max-height: 420px;
+  overflow-y: auto;
+}
+
+.tabla {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 1rem;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+
+.tabla caption:not(.sr-only) {
+  text-align: left;
+  padding: 14px 18px 6px;
+  color: var(--color-ink-soft);
+  font-size: 0.95rem;
+}
+
+.tabla th,
+.tabla td {
+  text-align: left;
+  padding: 10px 18px;
+  font-weight: 400;
+}
+
+.tabla thead th {
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  font-size: 0.92rem;
+  position: sticky;
+  top: 0;
+  background: var(--color-surface);
+  box-shadow: inset 0 -1.5px 0 var(--color-control-line);
+}
+
+.tabla tbody tr:nth-child(even) {
+  background: var(--color-canvas);
+}
+
+.tabla tbody th[scope="row"],
+.tabla tbody td:first-child {
+  font-weight: 600;
+}
+
+.tabla tbody th a {
+  color: var(--color-primary);
+}
+
+.tabla tbody th a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tabla .num {
+  text-align: right;
+}
+
+@media (max-width: 719px) {
+  .intro,
+  .lectura {
+    font-size: 1.08rem;
+  }
+  .dicho.grande {
+    font-size: 1.2rem;
+  }
+  .seg button {
+    padding: 10px 13px;
+  }
+  .elegir,
+  .elegir select {
+    width: 100%;
+  }
+  .tabla th,
+  .tabla td {
+    padding: 10px 12px;
+  }
+}

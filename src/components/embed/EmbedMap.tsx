@@ -3,6 +3,7 @@
 import ChoroplethMap, { type MapEntry } from "@/components/map/ChoroplethMap";
 import { CategoricalLegend, SequentialLegend } from "@/components/map/MapLegend";
 import { legendFormat } from "@/lib/format";
+import type { MapFrame } from "@/lib/shapes";
 
 export type EmbedLegend =
   | { kind: "sequential"; breaks: number[]; unit: string; decimals: number; title: string }
@@ -10,45 +11,36 @@ export type EmbedLegend =
 
 /**
  * Mapa de una pieza insertable: sin selector de modo ni panel lateral (el medio
- * eligió qué mostrar), pero con tooltip y navegación por teclado intactos.
+ * eligió qué mostrar), pero con cartel y navegación por teclado intactos.
  */
 export default function EmbedMap({
   entries,
   mapTitle,
-  geoUrl,
-  backdropUrl,
+  frame,
   legend,
 }: {
   entries: Record<string, MapEntry>;
   mapTitle: string;
-  geoUrl: string;
-  backdropUrl?: string;
+  frame: MapFrame;
   legend: EmbedLegend;
 }) {
   return (
-    <div className="min-w-0">
+    <>
       {/* El mapa es casi cuadrado y crece con el ancho: se le pone techo para
-          que la pieza entera entre en la altura fija del iframe del medio. */}
-      <div className="mx-auto w-full max-w-[26rem]">
-        <ChoroplethMap
-          geoUrl={geoUrl}
-          backdropUrl={backdropUrl}
-          entries={entries}
-          title={mapTitle}
-          showCodes={false}
+          que la pieza entera entre en los 660 px del iframe, también en los que
+          ya están pegados en otros sitios. */}
+      <div className="mx-auto w-full max-w-[min(23rem,80vw)]">
+        <ChoroplethMap frame={frame} entries={entries} title={mapTitle} showCodes={false} />
+      </div>
+      {legend.kind === "sequential" ? (
+        <SequentialLegend
+          breaks={legend.breaks}
+          format={legendFormat(legend.unit, legend.decimals)}
+          title={legend.title}
         />
-      </div>
-      <div className="mt-3">
-        {legend.kind === "sequential" ? (
-          <SequentialLegend
-            breaks={legend.breaks}
-            format={legendFormat(legend.unit, legend.decimals)}
-            title={legend.title}
-          />
-        ) : (
-          <CategoricalLegend items={legend.items} title={legend.title} />
-        )}
-      </div>
-    </div>
+      ) : (
+        <CategoricalLegend items={legend.items} title={legend.title} />
+      )}
+    </>
   );
 }

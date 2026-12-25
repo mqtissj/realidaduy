@@ -24,7 +24,7 @@ export default function StateView({
   return (
     <div
       role="status"
-      className={`rounded-2xl border border-dashed border-line bg-surface text-ink-soft ${
+      className={`border border-dashed border-control-line text-ink-soft ${
         compact ? "px-3 py-2 text-sm" : "px-4 py-6 text-center"
       }`}
     >

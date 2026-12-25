@@ -32,7 +32,7 @@ export const SITE_INSTAGRAM_URL = "https://www.instagram.com/realidad.uy/";
 export const SITE_PUBLISHED = "2026-08-28";
 
 /**
- * Imagen de vista previa de la home: archivo estático, sin query ni redirects.
+ * Imagen de vista previa del inicio (app/og.png/route.tsx), sin query ni redirects.
  * Los rastreadores de LinkedIn y WhatsApp son estrictos con esto.
  */
 export const SITE_OG_IMAGE = "/og.png";

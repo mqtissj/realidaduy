@@ -1,38 +1,60 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { departments, getDepartmentBySlug, municipalitiesOf } from "@/data/territories";
-import { getElectionResults, getGovernment, getParty, turnout } from "@/data/elections";
-import PartyBars from "@/components/charts/PartyBars";
-import { getIndicator } from "@/data/dictionary";
-import { getObservationSource } from "@/data/sources";
-import { getBreakdownAt, getLatest, hasData, indicatorsForLevel } from "@/lib/data";
-import { formatDelta, formatNumber, formatValue } from "@/lib/format";
-import { PartyBadge } from "@/components/ui/Badge";
-import MetricCard from "@/components/charts/MetricCard";
-import ShareButton from "@/components/share/ShareButton";
-import SourceNote from "@/components/ui/SourceNote";
+import BarRows from "@/components/charts/BarRows";
+import ChartHeading from "@/components/charts/ChartHeading";
+import FactRow from "@/components/charts/FactRow";
+import MunicipalitiesTable from "@/components/elections/MunicipalitiesTable";
+import VoteBar from "@/components/elections/VoteBar";
+import { firstRoundParts, voteParts } from "@/components/elections/results";
+import LocationMap from "@/components/map/LocationMap";
 import CatalogCredit from "@/components/ui/CatalogCredit";
+import DataTable from "@/components/ui/DataTable";
+import Fold from "@/components/ui/Fold";
 import { CONJUNTO_ELECCIONES_2024, CONJUNTO_ELECCIONES_2025 } from "@/data/catalogo";
-import StateView from "@/components/ui/StateView";
+import { getGovernment, getParty } from "@/data/elections";
+import { departments, getDepartmentBySlug, municipalitiesOf } from "@/data/territories";
+import { formaUdelarFuente, getStudentOrigin } from "@/lib/data";
+import { departmentPopulation, territoryMetrics, type TerritoryMetric } from "@/lib/data/charts";
+import { furthestFromCountry } from "@/lib/distancia";
+import { formatDelta, formatFree, formatNumber } from "@/lib/format";
+import { amount, evenAmount, sentence, shortLabel } from "@/lib/frases";
+import { mapFrame } from "@/lib/geo";
 import { SITE_NAME } from "@/lib/site";
-import TableWrap from "@/components/ui/TableWrap";
+import type { Territory } from "@/lib/types";
+
+/** Lo que se muestra en "dato por dato", en orden. La educación tiene su página. */
+const FACTS = [
+  "pobreza",
+  "informalidad",
+  "desempleo",
+  "ingreso",
+  "mortalidad-infantil",
+  "esperanza-de-vida",
+  "nbi-vivienda",
+  "nbi-confort",
+  "homicidios",
+  "rapinas",
+  "hurtos",
+];
+
+const METRICS = territoryMetrics(departments);
+const metricBySlug = (slug: string) => METRICS.find((m) => m.slug === slug);
+const map = mapFrame("departamentos");
+
+type Props = { params: Promise<{ slug: string }> };
 
 export function generateStaticParams() {
   return departments.map((d) => ({ slug: d.slug }));
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
   const dept = getDepartmentBySlug(slug);
   if (!dept) return {};
-  const description = `Datos públicos de ${dept.name}: población del Censo 2023, gobierno departamental 2025 y más, con fuentes verificables.`;
+  const description = `Datos públicos de ${dept.name}: población, trabajo, pobreza, seguridad, dónde se estudia y quién gobierna, contra el resto del país y con su fuente.`;
   return {
-    title: `${dept.name} — Perfil territorial`,
+    title: dept.name,
     description,
     alternates: { canonical: `/departamentos/${dept.slug}` },
     openGraph: {
@@ -52,362 +74,304 @@ export async function generateMetadata({
   };
 }
 
-export default async function DepartmentProfile({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default async function DepartmentProfile({ params }: Props) {
   const { slug } = await params;
   const dept = getDepartmentBySlug(slug);
   if (!dept) notFound();
-
-  const poblacion = getLatest("poblacion", dept.id);
-  const poblacionUY = getLatest("poblacion", "UY");
-  const indicadorPoblacion = getIndicator("poblacion")!;
-  const gov = getGovernment(dept.id);
-  const party = gov ? getParty(gov.partyId) : undefined;
-  const turnout2025 = turnout.find((t) => t.electionId === "departamental-2025");
-  const share =
-    poblacion?.obs.value && poblacionUY?.obs.value
-      ? (poblacion.obs.value / poblacionUY.obs.value) * 100
-      : null;
-  // Los indicadores de educación van en su propio panel (/departamentos/[slug]/educacion).
-  const deptMetricIds = indicatorsForLevel("departamento")
-    .filter((i) => i.subCategory !== "educacion")
-    .map((i) => i.id)
-    .filter((id) => id !== "poblacion" && hasData(id, dept.id));
-  // Hombres y mujeres del mismo período que el dato de la tarjeta.
-  const bySex = deptMetricIds.flatMap((id) => {
-    const indicator = getIndicator(id)!;
-    const latest = getLatest(id, dept.id)!;
-    const groups = getBreakdownAt(id, dept.id, "sexo", latest.obs.period);
-    return groups.length === 2 ? [{ indicator, period: latest.obs.periodLabel, groups }] : [];
-  });
-  const toBars = (electionId: string) =>
-    getElectionResults(electionId, dept.id)
-      .filter((r) => r.pct !== null)
-      .sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))
-      .map((r) => {
-        const p = getParty(r.partyId)!;
-        return { name: p.name, color: p.color, pct: r.pct ?? 0 };
-      });
-  const bars2025 = toBars("departamental-2025");
-  const bars2024 = toBars("nacional-2024");
-  const munis = municipalitiesOf(dept.id).map((m) => ({
-    territory: m,
-    winner: getElectionResults("municipal-2025", m.id).find((r) => r.winner),
-  }));
-  const munisConNombre = munis.some((m) => m.winner?.electedName);
-
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
-      <nav aria-label="Miga de pan" className="text-sm text-ink-faint">
-        <Link className="hover:text-primary" href="/departamentos">
-          Departamentos
-        </Link>{" "}
-        / <span className="text-ink-soft">{dept.name}</span>
+    <>
+      <Overview dept={dept} />
+      <Furthest dept={dept} />
+      <Facts dept={dept} />
+      <WhereTheyStudy dept={dept} />
+      <Government dept={dept} />
+    </>
+  );
+}
+
+const ORDINALS = ["", "", "segundo", "tercer", "cuarto", "quinto", "sexto", "séptimo", "octavo", "noveno", "décimo"];
+
+/** "Es el quinto departamento más poblado." */
+function sizeSentence(id: string): string {
+  const rank = Object.values(departmentPopulation).filter((v) => v > departmentPopulation[id]).length + 1;
+  if (rank === 1) return "Es el departamento más poblado.";
+  if (rank === departments.length) return `Es el menos poblado de los ${departments.length}.`;
+  return ORDINALS[rank]
+    ? `Es el ${ORDINALS[rank]} departamento más poblado.`
+    : `Por población está en el puesto ${rank} de ${departments.length}.`;
+}
+
+function Overview({ dept }: { dept: Territory }) {
+  const winner = getGovernment(dept.id);
+  const count = (slug: string) => {
+    const v = metricBySlug(slug)?.values[dept.id];
+    return v === undefined ? "sin dato" : formatNumber(v);
+  };
+  return (
+    <section className="ancho sec arriba" aria-labelledby="titulo">
+      <nav className="miga" aria-label="Estás en">
+        <Link href="/departamentos">Departamentos</Link>
       </nav>
-      <div className="mt-2 flex flex-wrap items-end justify-between gap-3">
+      <div className="dep-g">
         <div>
-          <h1 className="font-display text-4xl font-bold md:text-5xl">{dept.name}</h1>
-          <p className="mt-1 text-ink-faint">Capital: {dept.capital}</p>
-        </div>
-        <Link
-          href={`/comparar?a=${dept.slug}`}
-          className="pressable rounded-lg border border-line bg-surface px-4 py-2 text-sm font-semibold text-primary transition-colors hover:border-celeste"
-        >
-          Comparar con otro territorio
-        </Link>
-      </div>
-
-      {/* Panorama */}
-      <section aria-labelledby="panorama" className="mt-8">
-        <h2 id="panorama" className="font-display text-2xl font-bold">
-          Panorama
-        </h2>
-        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-            <p className="text-sm font-bold text-ink-soft">Población</p>
-            {poblacion?.obs.value ? (
-              <>
-                <p className="tnum mt-1 font-display text-3xl font-bold">
-                  {formatNumber(poblacion.obs.value)}
-                </p>
-                <p className="mt-1 text-xs text-ink-faint">
-                  {poblacion.obs.periodLabel} · INE
-                  {share !== null ? ` · ${formatNumber(share, 1)}% del país` : ""}
-                </p>
-              </>
-            ) : (
-              <StateView kind="nodata" compact />
-            )}
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-4 shadow-card sm:col-span-2">
-            <p className="text-sm font-bold text-ink-soft">Gobierno departamental</p>
-            {gov && party ? (
-              <div className="mt-2 space-y-1.5">
-                <div className="flex flex-wrap items-center gap-2">
-                  <PartyBadge color={party.color} name={party.name} />
-                </div>
-                <p className="text-lg">
-                  Intendente: <span className="font-bold">{gov.electedName}</span>
-                </p>
-                <p className="text-xs text-ink-faint">
-                  Elecciones departamentales del 11 de mayo de 2025 · Corte Electoral
-                </p>
-              </div>
-            ) : (
-              <StateView kind="nodata" compact />
-            )}
-          </div>
-        </div>
-      </section>
-
-      {/* Política */}
-      <section aria-labelledby="politica" className="mt-10">
-        <h2 id="politica" className="font-display text-2xl font-bold">
-          Política
-        </h2>
-        <div className="mt-4 grid gap-4 lg:grid-cols-2">
-          <div data-share-card className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="font-display text-lg font-bold">Elección departamental 2025</h3>
-              <ShareButton
-                filename={`departamental-2025-${dept.slug}`}
-                title={`Elección departamental 2025 en ${dept.name}`}
-              />
+          <h1 id="titulo" className="gigante">
+            {dept.name}
+          </h1>
+          <p className="dicho grande">{sizeSentence(dept.id)}</p>
+          <dl className="cuadro">
+            <div>
+              <dt>Población</dt>
+              <dd>{formatNumber(departmentPopulation[dept.id])}</dd>
             </div>
-            {gov && party ? (
-              <p className="mt-2 text-sm text-ink-soft">
-                Intendente electo: <strong className="text-ink">{gov.electedName}</strong> (
-                {party.name}) · Participación nacional:{" "}
-                <span className="tnum">
-                  {turnout2025 ? `${formatNumber(turnout2025.pct, 2)}%` : "—"}
-                </span>
-              </p>
-            ) : (
-              <StateView kind="nodata" compact />
-            )}
-            {bars2025.length > 0 ? (
-              <div className="mt-3">
-                <PartyBars compact rows={bars2025} />
+            <div>
+              <dt>Capital</dt>
+              <dd>{dept.capital}</dd>
+            </div>
+            {winner ? (
+              <div>
+                <dt>Intendencia</dt>
+                <dd>
+                  {winner.electedName}, {getParty(winner.partyId)!.name}
+                </dd>
               </div>
             ) : null}
-            <p className="mt-3 text-xs text-ink-faint">
-              % sobre votos válidos al lema en {dept.name}. Fuente: Corte Electoral,
-              desglose oficial por circuito (11 de mayo de 2025),{" "}
-              <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2025} />.
-            </p>
-          </div>
-          <div data-share-card className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="font-display text-lg font-bold">
-                Primera vuelta 2024 en {dept.name}
-              </h3>
-              <ShareButton
-                filename={`primera-vuelta-2024-${dept.slug}`}
-                title={`Primera vuelta 2024 en ${dept.name}`}
-              />
+            <div>
+              <dt>Mipymes activas</dt>
+              <dd>{count("mipymes")}</dd>
             </div>
-            {bars2024.length > 0 ? (
-              <div className="mt-3">
-                <PartyBars compact rows={bars2024} />
-              </div>
-            ) : (
-              <div className="mt-3">
-                <StateView kind="nodata" compact />
-              </div>
-            )}
-            <p className="mt-3 text-xs text-ink-faint">
-              % sobre el total de votos emitidos en {dept.name} (27 de octubre de 2024).
-              Fuente: Corte Electoral, desglose oficial por circuito,{" "}
-              <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2024} />.
-            </p>
+            <div>
+              <dt>Puestos en mipymes</dt>
+              <dd>{count("empleo-mipymes")}</dd>
+            </div>
+          </dl>
+          <p className="fuente mt-4">
+            Población: INE, Censo 2023. Mipymes: ANDE, {metricBySlug("mipymes")?.source.when}.
+          </p>
+          <p className="botones">
             <Link
-              href="/elecciones"
-              data-no-export
-              className="mt-2 inline-block text-sm font-semibold text-primary hover:underline"
+              className="btn"
+              href={`/comparar?a=${dept.slug}&b=${dept.id === "UY-MO" ? "canelones" : "montevideo"}`}
             >
-              Ver resultados nacionales →
+              Comparar {dept.name}
             </Link>
-          </div>
+          </p>
         </div>
-      </section>
+        <LocationMap frame={map} marked={[dept]} />
+      </div>
+    </section>
+  );
+}
 
-      {/* Municipios del departamento */}
-      {munis.length > 0 ? (
-        <section aria-labelledby="municipios-dept" className="mt-10">
-          <div className="flex flex-wrap items-baseline justify-between gap-2">
-            <h2 id="municipios-dept" className="font-display text-2xl font-bold">
-              Municipios de {dept.name}
-              <span className="ml-2 text-base font-semibold text-ink-faint">
-                {munis.length}
-              </span>
-            </h2>
-            <Link
-              className="text-sm font-semibold text-primary hover:underline"
-              href="/municipios"
-            >
-              Ver los 136 del país →
-            </Link>
+function Furthest({ dept }: { dept: Territory }) {
+  const metrics = furthestFromCountry(METRICS, dept.id).slice(0, 2);
+  if (metrics.length === 0) return null;
+  const title = "En qué se aparta más del país";
+  return (
+    <section className="banda" aria-labelledby="se-aparta">
+      <div className="ancho sec" data-share-card>
+        <ChartHeading id="se-aparta" title={title} exportTitle={`${dept.name}: en qué se aparta más del país`} />
+        <div className="aparta">
+          {metrics.map((m) => {
+            const v = m.values[dept.id];
+            return (
+              <article key={m.slug}>
+                <h3>{m.shortName}</h3>
+                <p className="cifra">{amount(m, v)}</p>
+                <p>{sentence(m, v, dept.name) ?? m.name}</p>
+                <BarRows
+                  className="pareja"
+                  rows={[
+                    { name: dept.name, value: v, text: amount(m, v), tone: "hoy" },
+                    { name: "Uruguay", value: m.country!, text: amount(m, m.country!) },
+                  ]}
+                />
+                <p className="fuente">
+                  <Link href={`/indicadores/${m.slug}`}>{m.name}</Link>, {m.source.name}, {m.source.when}
+                </p>
+              </article>
+            );
+          })}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function Facts({ dept }: { dept: Territory }) {
+  const metrics = FACTS.flatMap((slug) => metricBySlug(slug) ?? []).filter((m) => m.values[dept.id] !== undefined);
+  const bySex = METRICS.filter((m) => m.bySex?.[dept.id]?.length === 2);
+  const sources = [...new Set(metrics.map((m) => m.source.name))];
+  return (
+    <section className="ancho sec" aria-labelledby="dato-por-dato" data-share-card>
+      <ChartHeading id="dato-por-dato" title={`${dept.name}, dato por dato`}>
+        <p className="intro">
+          La raya negra es el valor del país. La barra entera sería el departamento más alto de los 19.
+        </p>
+      </ChartHeading>
+      <ul className="datos">
+        {metrics.map((m) => (
+          <FactRow key={m.slug} metric={m} territories={[{ ...dept, tone: "hoy" }]} showCountry />
+        ))}
+      </ul>
+      <p className="fuente mt-4">Fuentes: {new Intl.ListFormat("es-UY").format(sources)}.</p>
+      {bySex.length ? (
+        <Fold summary="Ver hombres y mujeres por separado">
+          <SexTable metrics={bySex} dept={dept} />
+        </Fold>
+      ) : null}
+    </section>
+  );
+}
+
+function SexTable({ metrics, dept }: { metrics: TerritoryMetric[]; dept: Territory }) {
+  const [first, second] = metrics[0].bySex![dept.id];
+  return (
+    <DataTable
+      showCaption
+      caption={`${dept.name}, del mismo período que cada dato.`}
+      head={["Indicador", "Período", first.label, second.label, "Diferencia"]}
+      textColumns={[1]}
+      rows={metrics.map((m) => {
+        const [a, b] = m.bySex![dept.id];
+        return {
+          key: m.slug,
+          cells: [
+            <Link key="n" href={`/indicadores/${m.slug}`}>
+              {m.name}
+            </Link>,
+            shortLabel(m.source.when),
+            evenAmount(m, a.value),
+            evenAmount(m, b.value),
+            formatDelta(b.value - a.value, m.unit, m.decimals),
+          ],
+        };
+      })}
+    />
+  );
+}
+
+function WhereTheyStudy({ dept }: { dept: Territory }) {
+  const origin = getStudentOrigin(dept.id);
+  const montevideo = dept.id === "UY-MO";
+  const education = (
+    <p data-no-export>
+      <Link className="btn hueco mt-5" href={`/departamentos/${dept.slug}/educacion`}>
+        Educación en {dept.name}
+      </Link>
+    </p>
+  );
+  if (!origin || origin.personas === 0) {
+    return (
+      <section className="ancho sec" aria-labelledby="donde-se-estudia">
+        <h2 id="donde-se-estudia">Dónde se estudia</h2>
+        {education}
+      </section>
+    );
+  }
+  const rows = [
+    { name: `Solo en ${dept.name}`, value: origin.soloEnDepartamento },
+    { name: `En ${dept.name} y otro lado`, value: origin.enDepartamentoYOtro },
+    ...(montevideo ? [] : [{ name: "Solo en Montevideo", value: origin.soloMontevideo }]),
+    { name: "En otros lados", value: origin.otros },
+  ];
+  const max = Math.max(...rows.map((r) => r.value));
+  return (
+    <section className="ancho sec" aria-labelledby="donde-se-estudia" data-share-card>
+      <ChartHeading
+        id="donde-se-estudia"
+        title={
+          montevideo
+            ? "Dónde cursan la UdelaR los que ya vivían en Montevideo"
+            : `Dónde cursa la UdelaR la gente de ${dept.name}`
+        }
+      />
+      <BarRows
+        className="votos"
+        rows={rows.map((r) => ({
+          ...r,
+          text: `${formatNumber(r.value)}${r.value ? ` (${formatFree((r.value / origin.personas) * 100, 1)}%)` : ""}`,
+          tone: r.value === max ? "hoy" : undefined,
+        }))}
+      />
+      <p className="lectura">
+        Son {formatNumber(origin.personas)} estudiantes que vivían en {dept.name} el año antes de entrar.
+      </p>
+      <p className="fuente">
+        <a href={formaUdelarFuente.sourceUrl} target="_blank" rel="noopener noreferrer">
+          UdelaR (DGPlan)
+        </a>
+        , {origin.period}
+      </p>
+      {education}
+    </section>
+  );
+}
+
+function Government({ dept }: { dept: Territory }) {
+  const winner = getGovernment(dept.id);
+  const municipalities = municipalitiesOf(dept.id);
+  if (!winner) return null;
+  return (
+    <section className="ancho sec" aria-labelledby="gobierno" data-share-card>
+      <ChartHeading id="gobierno" title="Quién gobierna" exportTitle={`Quién gobierna ${dept.name}`} />
+      <div className="gobierna">
+        <div>
+          <p className="dicho grande">{winner.electedName}</p>
+          <p>{getParty(winner.partyId)!.name}. Intendencia 2025-2030.</p>
+          <VoteBar
+            label={`Elección departamental de 2025 en ${dept.name}`}
+            parts={voteParts("departamental-2025", dept.id).map((p) => ({
+              name: p.party.name,
+              color: p.party.color,
+              share: p.share,
+            }))}
+          />
+          <p className="fuente">
+            Sobre los votos a lemas. Corte Electoral, mayo de 2025, <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2025} />
+          </p>
+          <h3 className="mt-9">Cómo votó en la primera vuelta de 2024</h3>
+          <VoteBar label={`Primera vuelta de 2024 en ${dept.name}`} parts={firstRoundParts(dept.id)} />
+          <p className="fuente">
+            Sobre todos los votos emitidos. Corte Electoral, octubre de 2024,{" "}
+            <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2024} />
+          </p>
+        </div>
+        {municipalities.length ? (
+          <div>
+            <h3>{municipalities.length === 1 ? "Un municipio" : `${municipalities.length} municipios`}</h3>
+            <ul className="munis">
+              {municipalities.map((m) => {
+                const mayor = getGovernment(m.id);
+                return (
+                  <li key={m.id}>
+                    <b>{m.name}</b>
+                    {mayor ? (
+                      <span>
+                        {[mayor.electedName, getParty(mayor.partyId)!.shortName].filter(Boolean).join(", ")}
+                      </span>
+                    ) : null}
+                  </li>
+                );
+              })}
+            </ul>
+            <p className="fuente mt-3">
+              No todo el territorio del departamento tiene municipio.{" "}
+              <Link href="/municipios">Los 136 del país</Link>
+            </p>
           </div>
-          <TableWrap label={`Municipios de ${dept.name}`} className="mt-4">
-            <table className="tabla min-w-[420px]">
-              <caption className="sr-only">
-                Municipios de {dept.name} y lema ganador de la alcaldía en 2025
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">Municipio</th>
-                  <th scope="col" className="num">Población (2023)</th>
-                  {munisConNombre ? <th scope="col">Alcalde/sa</th> : null}
-                  <th scope="col">Lema ganador (2025)</th>
-                  <th scope="col" className="num">% válidos</th>
-                </tr>
-              </thead>
-              <tbody>
-                {munis.map(({ territory, winner }) => {
-                  const wParty = winner ? getParty(winner.partyId) : undefined;
-                  const pop = getLatest("poblacion", territory.id);
-                  return (
-                    <tr key={territory.id}>
-                      <td>{territory.name}</td>
-                      <td className="num">
-                        {pop?.obs.value ? formatNumber(pop.obs.value) : "—"}
-                      </td>
-                      {munisConNombre ? <td>{winner?.electedName ?? "—"}</td> : null}
-                      <td>
-                        {wParty ? (
-                          <PartyBadge color={wParty.color} name={wParty.shortName} />
-                        ) : (
-                          "—"
-                        )}
-                      </td>
-                      <td className="num">
-                        {winner?.pct !== null && winner?.pct !== undefined
-                          ? `${formatNumber(winner.pct, 1)}%`
-                          : "—"}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </TableWrap>
-          <p className="mt-2 text-xs text-ink-faint">
-            Resultados: Corte Electoral, desglose oficial por circuito,{" "}
-            <CatalogCredit sourceUrl={CONJUNTO_ELECCIONES_2025} />. Población: Censo 2023
-            del INE,{" "}
+        ) : null}
+      </div>
+      {municipalities.length ? (
+        <Fold summary="Ver los municipios en una tabla">
+          <MunicipalitiesTable department={dept} />
+          <p className="fuente mt-3">
+            Población: INE, Censo 2023,{" "}
             {dept.id === "UY-MO"
               ? "agregada por municipio desde la cartografía censal."
-              : "por municipio según el Observatorio Territorio Uruguay (OPP)."}{" "}
-            No todo el territorio departamental está municipalizado.
+              : "por municipio según el Observatorio Territorio Uruguay (OPP)."}
           </p>
-        </section>
+        </Fold>
       ) : null}
-
-      {/* Economía y sociedad — datos departamentales */}
-      <section aria-labelledby="datos-dept" className="mt-10">
-        <h2 id="datos-dept" className="font-display text-2xl font-bold">
-          Economía y sociedad
-        </h2>
-        {deptMetricIds.length > 0 ? (
-          <>
-            <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {deptMetricIds.map((id) => (
-                <MetricCard key={id} indicatorId={id} territoryId={dept.id} />
-              ))}
-            </div>
-            <p className="mt-3 text-xs text-ink-faint">
-              Tocá una tarjeta para ver qué significa el indicador, su evolución y el ranking
-              de los 19 departamentos.
-            </p>
-            {bySex.length > 0 ? (
-              <div className="mt-6 rounded-2xl border border-line bg-surface p-4 shadow-card md:p-5">
-                <h3 className="font-display text-lg font-bold md:text-xl">Por sexo</h3>
-                <p className="mt-0.5 text-sm text-ink-soft">
-                  Hombres y mujeres en {dept.name}, del mismo período que cada tarjeta. Fuente:{" "}
-                  {[...new Set(bySex.map((r) => getObservationSource(r.indicator.sourceId, r.groups[0].obs)?.shortName))].join(", ")}.
-                </p>
-                <TableWrap label={`Indicadores por sexo en ${dept.name}`} className="mt-3">
-                  <table className="tabla min-w-[480px]">
-                    <caption className="sr-only">Indicadores por sexo en {dept.name}</caption>
-                    <thead>
-                      <tr>
-                        <th scope="col">Indicador</th>
-                        <th scope="col">Período</th>
-                        <th scope="col" className="num">
-                          {bySex[0].groups[0].label}
-                        </th>
-                        <th scope="col" className="num">
-                          {bySex[0].groups[1].label}
-                        </th>
-                        <th scope="col" className="num">
-                          Diferencia ({bySex[0].groups[1].label.toLowerCase()} −{" "}
-                          {bySex[0].groups[0].label.toLowerCase()})
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {bySex.map(({ indicator, period, groups }) => (
-                        <tr key={indicator.id}>
-                          <th scope="row">
-                            <Link className="hover:text-primary hover:underline" href={`/indicadores/${indicator.slug}`}>
-                              {indicator.name}
-                            </Link>
-                          </th>
-                          <td>{period}</td>
-                          {groups.map((g) => (
-                            <td key={g.group} className="num">
-                              {formatValue(g.obs.value!, indicator.unit, indicator.decimals)}
-                            </td>
-                          ))}
-                          <td className="num">
-                            {formatDelta(
-                              groups[1].obs.value! - groups[0].obs.value!,
-                              indicator.unit,
-                              indicator.decimals
-                            )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </TableWrap>
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <div className="mt-4">
-            <StateView kind="nodata-departamental" />
-          </div>
-        )}
-      </section>
-
-      {/* Educación: panel aparte */}
-      <section aria-labelledby="educacion" className="mt-10">
-        <h2 id="educacion" className="sr-only">
-          Educación
-        </h2>
-        <Link
-          href={`/departamentos/${dept.slug}/educacion`}
-          className="pressable block rounded-2xl border border-line bg-surface p-4 shadow-card transition-colors hover:border-celeste"
-        >
-          <p className="font-display text-lg font-bold text-primary">Educación en {dept.name} →</p>
-          <p className="mt-1 text-sm text-ink-soft">
-            Carreras, de dónde vienen los estudiantes, qué estudian afuera los de {dept.name}, 6º de
-            liceo y UTU.
-          </p>
-        </Link>
-      </section>
-
-      {/* Fuente */}
-      <section aria-labelledby="fuente" className="mt-10">
-        <h2 id="fuente" className="sr-only">
-          Fuente de los datos
-        </h2>
-        <SourceNote indicator={indicadorPoblacion} obs={poblacion?.obs} />
-      </section>
-    </div>
+    </section>
   );
 }

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 
 /**
- * Contenedor de tabla con desplazamiento horizontal (clase .tablewrap). Cuando
+ * Contenedor de tabla con desplazamiento (clase .tablewrap). Cuando
  * la tabla no entra y se desliza, el contenedor pasa a ser una parada de Tab
  * con nombre, para poder desplazarlo con las flechas del teclado (WCAG 2.1.1).
  * Si la tabla entra, no agrega paradas de Tab.
@@ -24,7 +24,8 @@ export default function TableWrap({
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    const check = () => setScrolls(el.scrollWidth > el.clientWidth + 1);
+    const check = () =>
+      setScrolls(el.scrollWidth > el.clientWidth + 1 || el.scrollHeight > el.clientHeight + 1);
     check();
     const ro = new ResizeObserver(check);
     ro.observe(el);

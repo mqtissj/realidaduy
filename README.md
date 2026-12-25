@@ -37,7 +37,7 @@ nativo de Node); CI y los bots usan Node 24.
 
 ```bash
 npm run dev            # servidor de desarrollo
-npm run build          # build de producción (218 páginas)
+npm run build          # build de producción (227 páginas)
 npm run start          # servir el build
 npm run fetch:geo      # ingesta de geometrías (IDE + cartografía censal INE)
 npm run fetch:mensual  # ingesta mensual: INE, Banco Mundial, PRISMA, BCU (PIB y cotizaciones), seguridad, elecciones y educación
@@ -45,7 +45,7 @@ npm run fetch:mec      # matrícula por carrera, 6º de liceo y UTU por departam
 npm run fetch:udelar   # de dónde vienen y dónde cursan los estudiantes de la UdelaR (microdatos FormA)
 npm run validate:data  # validación de datos (integridad, sumas, outliers, archivos vacíos)
 npm run lint           # ESLint (next/core-web-vitals + TypeScript), sin avisos permitidos
-npm test               # pruebas (node:test): formato, CSV, escala del mapa, invariantes de datos
+npm test               # pruebas (node:test): formato, frases, ejes y escalas, formas de los mapas, CSV, invariantes de datos
 ```
 
 Un archivo nuevo de observaciones se registra en un solo lugar:
@@ -53,7 +53,7 @@ Un archivo nuevo de observaciones se registra en un solo lugar:
 
 ## Stack
 
-Next.js 15 (App Router, SSG) · TypeScript · Tailwind CSS v4 · Recharts · d3-geo (SVG
+Next.js 15 (App Router, SSG) · TypeScript · Tailwind CSS v4 · d3-geo (SVG
 choropleth accesible). Sin backend: los datos viven tipados en `src/data/` con provenance
 completo por observación (fuente, período, estado, URL, notas metodológicas).
 
