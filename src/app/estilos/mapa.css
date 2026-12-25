@@ -1,0 +1,529 @@
+/* Dónde y cuánto: el mapa y los 19 en orden */
+.lugar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 24px 64px;
+  align-items: start;
+  margin-top: 1.25rem;
+}
+
+.lugar .coro {
+  max-width: 540px;
+  margin-top: 0;
+}
+
+.lu-orden .filas {
+  margin-top: 0;
+}
+
+.lectura {
+  margin-top: 1rem;
+}
+
+.lectura a {
+  font-weight: 600;
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--color-celeste);
+  text-underline-offset: 3px;
+}
+
+.lectura + .fuente {
+  margin-top: 0.4rem;
+}
+
+.fuente + p > .btn {
+  margin-top: 1.1rem;
+}
+
+/* Mapa: el del sitio de siempre. Mismas formas, mismos cinco tonos, mismo cartel blanco. */
+.mapa-g {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 360px;
+  gap: 40px;
+  align-items: start;
+  margin-top: 1.25rem;
+}
+
+.seg.nivel {
+  margin-top: 1.4rem;
+}
+
+.nivel > * {
+  padding: 10px 16px;
+  min-height: 44px;
+  font-weight: 600;
+  color: var(--color-ink-soft);
+  border-radius: var(--radius-ui);
+}
+
+.nivel [aria-current] {
+  background: var(--color-primary);
+  color: #fff;
+}
+
+.nivel a:hover {
+  color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.modos {
+  padding: 4px;
+  gap: 2px;
+}
+
+.modos button {
+  padding: 7px 12px;
+  min-height: 38px;
+}
+
+.coro {
+  position: relative;
+  max-width: 740px;
+  margin-top: 1.25rem;
+}
+
+.mapa {
+  width: 100%;
+  height: auto;
+}
+
+.mapa use {
+  stroke: var(--color-surface);
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+
+.mapa .fondo use {
+  fill: var(--color-surface);
+  stroke: var(--color-line);
+}
+
+.terr {
+  cursor: pointer;
+}
+
+.terr:focus {
+  outline: none;
+}
+
+.terr[role="img"] {
+  cursor: default;
+}
+
+.terr use {
+  transition:
+    fill 0.2s,
+    fill-opacity 0.15s;
+}
+
+.terr:hover use {
+  fill-opacity: 0.8;
+}
+
+.t0 {
+  fill: var(--color-line);
+  background: var(--color-line);
+}
+
+.t1 {
+  fill: var(--color-celeste-soft);
+  background: var(--color-celeste-soft);
+}
+
+.t2 {
+  fill: var(--seq-2);
+  background: var(--seq-2);
+}
+
+.t3 {
+  fill: var(--color-celeste);
+  background: var(--color-celeste);
+}
+
+.t4 {
+  fill: var(--color-celeste-deep);
+  background: var(--color-celeste-deep);
+}
+
+.t5 {
+  fill: var(--color-primary);
+  background: var(--color-primary);
+}
+
+.dedo {
+  fill: transparent;
+  display: none;
+}
+
+.contornos,
+.codigos {
+  pointer-events: none;
+}
+
+.contornos use {
+  fill: none;
+}
+
+.contornos .halo {
+  stroke-width: 5;
+}
+
+.contornos .elegido,
+.contornos .sobre {
+  stroke: var(--color-ink);
+  stroke-width: 2.5;
+}
+
+.contornos .foco {
+  stroke: var(--color-focus);
+  stroke-width: 2.5;
+}
+
+.codigos text {
+  font: 700 12px var(--font-body);
+  fill: var(--color-ink);
+  stroke: var(--color-surface);
+  stroke-width: 3px;
+  paint-order: stroke;
+  text-anchor: middle;
+  user-select: none;
+}
+
+.globo {
+  position: absolute;
+  z-index: 10;
+  left: 0;
+  top: 0;
+  width: max-content;
+  max-width: 15rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-ui);
+  padding: 8px 12px;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  color: var(--color-ink-soft);
+  box-shadow: var(--shadow-overlay);
+  font-variant-numeric: tabular-nums;
+}
+
+.coro[data-elige] .globo {
+  cursor: pointer;
+}
+
+.globo b {
+  display: block;
+  color: var(--color-ink);
+  font-size: 1rem;
+}
+
+.leyenda {
+  margin-top: 1.1rem;
+}
+
+.leyenda > p:first-child {
+  font-weight: 600;
+  font-size: 0.98rem;
+}
+
+.leyenda ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  margin-top: 6px;
+}
+
+.leyenda li {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.tonos {
+  display: flex;
+  width: 260px;
+  margin-top: 7px;
+  outline: 1px solid rgb(22 32 43 / 0.25);
+}
+
+.tonos i {
+  flex: 1;
+  height: 13px;
+}
+
+.cortes {
+  display: flex;
+  width: 260px;
+  padding-left: 26px;
+  margin-top: 4px;
+  font-size: 0.82rem;
+  color: var(--color-ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.cortes span {
+  width: 52px;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.leyenda + .fuente {
+  margin-top: 0.8rem;
+}
+
+.ayuda {
+  margin-top: 0.9rem;
+  max-width: 46em;
+}
+
+.saltar-mapa {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.saltar-mapa:focus {
+  width: auto;
+  height: auto;
+  clip-path: none;
+  z-index: 20;
+  left: 8px;
+  top: 8px;
+  background: var(--color-surface);
+  color: var(--color-primary);
+  font-weight: 600;
+  padding: 10px 14px;
+  box-shadow: var(--shadow-overlay);
+}
+
+.resumen {
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  padding: 22px 24px 24px;
+}
+
+.resumen.vacio {
+  background: transparent;
+  border: 1.5px dashed var(--color-control-line);
+  color: var(--color-ink-soft);
+}
+
+.res-t {
+  display: flex;
+  justify-content: space-between;
+  align-items: start;
+  gap: 12px;
+}
+
+.res-t p {
+  color: var(--color-ink-soft);
+  margin-top: 4px;
+}
+
+.res-t button {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  margin: -8px -10px 0 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  background: transparent;
+  border-radius: var(--radius-ui);
+  cursor: pointer;
+  color: var(--color-ink-soft);
+}
+
+.res-t button:hover {
+  background: var(--color-primary-soft);
+  color: var(--color-primary);
+}
+
+.res-t svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.resumen dl {
+  margin: 1rem 0 1.25rem;
+}
+
+.resumen dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 9px 0;
+  border-top: 1px solid var(--color-line);
+  line-height: 1.35;
+}
+
+.resumen dt {
+  color: var(--color-ink-soft);
+}
+
+.resumen dd {
+  text-align: right;
+  flex: none;
+  max-width: 58%;
+}
+
+.resumen dd b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.resumen small {
+  display: block;
+  font-size: 0.86rem;
+  color: var(--color-ink-faint);
+}
+
+.resumen .res-g {
+  display: block;
+  border-top: 0;
+  padding-top: 0;
+}
+
+.res-g dd {
+  text-align: left;
+  max-width: none;
+  margin-top: 3px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 14px;
+}
+
+.lema {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.fuentes-mapa {
+  margin-top: 0.9rem;
+  columns: 2;
+  column-gap: 56px;
+}
+
+.fuentes-mapa li {
+  break-inside: avoid;
+  padding: 4px 0;
+  color: var(--color-ink-soft);
+}
+
+.fuentes-mapa a {
+  text-decoration: underline;
+  text-decoration-color: var(--color-celeste);
+  text-underline-offset: 3px;
+}
+
+.fuentes-mapa b {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.fuentes-mapa a:hover {
+  color: var(--color-primary);
+  text-decoration-color: currentColor;
+}
+
+.ubicacion use {
+  fill: var(--color-celeste-soft);
+  stroke: var(--color-canvas);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.ubicacion .ub-a {
+  fill: var(--color-primary);
+}
+
+.ubicacion .ub-b {
+  fill: var(--color-celeste-deep);
+}
+
+.ubicacion .ub-c {
+  fill: var(--color-celeste);
+}
+
+.voto {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 640px);
+  gap: 32px 56px;
+  align-items: start;
+}
+
+.voto .coro {
+  margin-top: 0;
+}
+
+@media (max-width: 999px) {
+  .mapa-g,
+  .lugar,
+  .voto {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ubicacion {
+    max-width: 280px;
+  }
+  /* En el celular el resumen sube desde abajo, por encima de la barra. */
+  .resumen.vacio {
+    display: none;
+  }
+  .resumen {
+    position: fixed;
+    z-index: 35;
+    inset: auto 0 calc(58px + env(safe-area-inset-bottom));
+    max-height: 55dvh;
+    overflow-y: auto;
+    border-width: 1px 0 0;
+    padding: 18px var(--lado) 20px;
+    box-shadow: 0 -8px 30px rgb(22 32 43 / 0.14);
+  }
+}
+
+@media (max-width: 767px) {
+  .codigos {
+    display: none;
+  }
+  .dedo {
+    display: block;
+  }
+}
+
+@media (max-width: 719px) {
+  .fuentes-mapa {
+    columns: 1;
+  }
+  .modos button {
+    padding: 7px 10px;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .resumen:not(.vacio) {
+    animation: sube 0.25s var(--ease-out-strong);
+  }
+}
+
+@keyframes sube {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+}
+
+@media (forced-colors: active) {
+  .mapa use,
+  .tonos i,
+  .barra rect,
+  .partes rect {
+    forced-color-adjust: none;
+  }
+}

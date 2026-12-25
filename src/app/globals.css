@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+/* Los estilos del sitio van en la capa de componentes: una utilidad de Tailwind
+   puesta en el JSX siempre les gana, sin !important. */
+@import "./estilos/base.css" layer(components);
+@import "./estilos/marco.css" layer(components);
+@import "./estilos/graficos.css" layer(components);
+@import "./estilos/mapa.css" layer(components);
+@import "./estilos/paginas.css" layer(components);
+
 /* Design tokens */
 @theme {
   --color-canvas: #f5f7f8;
@@ -12,34 +20,32 @@
   --color-primary: #1e3a5f;
   --color-primary-hover: #16304f;
   --color-primary-soft: #e8eef5;
+  /* Contra el fondo da 2,5 a 1: una barra celeste nunca va sin su número al lado. */
   --color-celeste: #7fa3c4;
   --color-celeste-soft: #dde7f1;
   --color-celeste-deep: #4a75a0;
   --color-line: #e0e5e9;
-  /* Borde de los campos de formulario: 3:1 o más contra el fondo (WCAG 1.4.11).
+  /* Borde de lo que se toca: 3:1 o más contra el fondo (WCAG 1.4.11).
      --color-line es solo para separadores. */
   --color-control-line: #7c8792;
   --color-focus: #b45309;
-  --color-up: #166534;
-  --color-down: #9f1239;
   --color-demo-ink: #92400e;
   --color-demo-bg: #fef3c7;
 
-  --font-display: var(--font-bricolage), system-ui, sans-serif;
-  --font-body: var(--font-source-sans), system-ui, sans-serif;
+  --font-display: var(--font-rambla), "Trebuchet MS", sans-serif;
+  --font-body: var(--font-source-sans), "Segoe UI", system-ui, sans-serif;
 
-  --shadow-card: 0 1px 2px rgb(30 58 95 / 0.06), 0 1px 4px rgb(30 58 95 / 0.05);
+  /* Botones, listas y carteles. Las barras y las láminas van rectas. */
+  --radius-ui: 3px;
+
+  /* La única sombra del sitio: el cartel del mapa y el resumen del celular. */
   --shadow-overlay: 0 8px 30px rgb(22 32 43 / 0.14);
 }
 
-/* Curvas de easing con carácter (las nativas son débiles) */
 :root {
-  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out-strong: cubic-bezier(0.77, 0, 0.175, 1);
-}
+  color-scheme: light;
 
-/* Paleta secuencial del choropleth (azul, claro→oscuro, monótona) */
-:root {
+  /* Paleta secuencial del mapa (azul, claro→oscuro, monótona) */
   --seq-1: #dde7f1;
   --seq-2: #b3c9de;
   --seq-3: #7fa3c4;
@@ -52,35 +58,78 @@
   --chart-4: #cc79a7;
   --chart-5: #56b4e9;
   --chart-6: #d55e00;
+
+  --ease-out-strong: cubic-bezier(0.23, 1, 0.32, 1);
+
+  /* Color que tiene atrás un gráfico: el borde de los números lo usa para
+     recortar la raya que pasa por abajo. Lo cambian las franjas blancas. */
+  --fondo: var(--color-canvas);
+  /* Aire entre bloques y margen a los costados */
+  --aire: clamp(3.75rem, 8vw, 7.5rem);
+  --lado: 32px;
 }
 
-html {
-  scroll-behavior: smooth;
-}
-
-body {
-  background: var(--color-canvas);
-  color: var(--color-ink);
-  font-family: var(--font-body);
-  font-size: 1rem;
-  line-height: 1.6;
-  -webkit-font-smoothing: antialiased;
-}
-
-@media (min-width: 768px) {
-  body {
-    font-size: 1.125rem;
+@media (max-width: 719px) {
+  :root {
+    --lado: 18px;
   }
 }
 
-h1,
-h2,
-h3,
-h4 {
-  font-family: var(--font-display);
-  line-height: 1.2;
-  letter-spacing: -0.01em;
-  text-wrap: balance;
+@layer base {
+  html {
+    background: var(--color-canvas);
+    scroll-behavior: smooth;
+    scroll-padding-top: 84px;
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    background: var(--color-canvas);
+    color: var(--color-ink);
+    font: 400 1.0625rem/1.55 var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: clip;
+  }
+
+  @media (max-width: 719px) {
+    body {
+      font-size: 1.03rem;
+    }
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 700;
+    line-height: 1.06;
+    letter-spacing: -0.012em;
+    text-wrap: balance;
+  }
+  h1 {
+    font-size: clamp(2.35rem, 1.5rem + 3.7vw, 4.25rem);
+  }
+  h2 {
+    font-size: clamp(1.8rem, 1.35rem + 1.8vw, 2.75rem);
+    max-width: 22em;
+  }
+  h3 {
+    font-size: 1.3rem;
+    line-height: 1.2;
+  }
+
+  /* Foco visible en todo elemento interactivo (WCAG 2.2) */
+  :focus-visible {
+    outline: 3px solid var(--color-focus);
+    outline-offset: 3px;
+    border-radius: 2px;
+  }
+
+  ::selection {
+    background: var(--color-primary);
+    color: #fff;
+  }
 }
 
 /* Cifras siempre tabulares */
@@ -88,284 +137,13 @@ h4 {
   font-variant-numeric: tabular-nums;
 }
 
-/* Foco visible en TODO elemento interactivo (WCAG 2.2) */
-:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 2px;
-  border-radius: 4px;
-}
-
-/* Sobre fondos oscuros (el héroe) el ámbar no llega a 3:1: el foco va en blanco. */
-.on-dark :focus-visible {
-  outline-color: #fff;
-}
-
-/* Territorios del mapa: el foco es un contorno del territorio que dibuja
-   ChoroplethMap (blanco y ámbar), no el rectángulo que lo encierra. */
-svg path[role="button"]:focus-visible {
-  outline: none;
-}
-
-::selection {
-  background: var(--color-primary);
-  color: #fff;
-}
-
-/* details/summary como componente expandible accesible sin JS */
-details.fold > summary {
-  cursor: pointer;
-  list-style: none;
-}
-details.fold > summary::-webkit-details-marker {
-  display: none;
-}
-details.fold > summary::after {
-  content: "▾";
-  display: inline-block;
-  margin-left: 0.4em;
-  transition: transform 150ms;
-}
-details.fold[open] > summary::after {
-  transform: rotate(180deg);
-}
-
-/* Sistema de tablas de datos: un solo estilo para todo el sitio */
-.tablewrap {
-  overflow-x: auto;
-  border: 1px solid var(--color-line);
-  border-radius: 12px;
-  background: var(--color-surface);
-  /* Como ítem de grid/flex debe poder encogerse: sin esto, el min-content de
-     la tabla interior estira la pista y desborda la página entera. */
-  min-width: 0;
-  max-width: 100%;
-}
-.tabla {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.875rem;
-}
-.tabla thead th {
-  padding: 10px 14px;
-  text-align: left;
-  font-family: var(--font-display);
-  font-size: 0.68rem;
-  font-weight: 600;
-  letter-spacing: 0.09em;
-  text-transform: uppercase;
-  color: var(--color-ink-faint);
-  background: var(--color-canvas);
-  border-bottom: 1px solid var(--color-line);
-  white-space: nowrap;
-}
-.tabla tbody td {
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--color-line);
-  vertical-align: middle;
-}
-.tabla tbody th[scope="row"] {
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--color-line);
-  text-align: left;
-  font-weight: 600;
-  vertical-align: middle;
-}
-.tabla tbody tr:last-child td,
-.tabla tbody tr:last-child th[scope="row"] {
-  border-bottom: none;
-}
-.tabla tbody td:first-child {
-  font-weight: 600;
-}
-.tabla th.num,
-.tabla td.num {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-@media (hover: hover) and (pointer: fine) {
-  .tabla tbody tr {
-    transition: background-color 150ms ease;
-  }
-  .tabla tbody tr:hover {
-    background: color-mix(in srgb, var(--color-primary-soft) 45%, transparent);
-  }
-}
-
-/* Comparador, vista general: una columna por territorio. La primera columna
-   queda fija al deslizar en el celular, así siempre se sabe qué fila se lee. */
-.compare-overview .sticky-col {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  min-width: 11rem;
-  max-width: 15rem;
-  background: var(--color-surface);
-  text-align: left;
-  box-shadow: 1px 0 0 var(--color-line);
-}
-.compare-overview thead th.sticky-col {
-  background: var(--color-canvas);
-}
-.compare-overview thead th.territory-col {
-  min-width: 8.5rem;
-  white-space: normal;
-  vertical-align: bottom;
-}
-.compare-overview .territory-name {
-  display: block;
-  font-size: 0.95rem;
-  font-weight: 700;
-  letter-spacing: 0;
-  text-transform: none;
-  color: var(--color-ink);
-}
-.compare-overview .territory-level {
-  display: block;
-  margin-top: 2px;
-  font-family: var(--font-body);
-  font-size: 0.72rem;
-  font-weight: 400;
-  letter-spacing: 0;
-  text-transform: none;
-}
-.compare-overview .group-row th {
-  padding: 8px 14px;
-  text-align: left;
-  font-family: var(--font-display);
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--color-primary);
-  background: var(--color-primary-soft);
-}
-.compare-overview .group-label {
-  position: sticky;
-  left: 14px;
-}
-.compare-overview tbody th[scope="row"] {
-  padding: 9px 14px;
-  border-bottom: 1px solid var(--color-line);
-  vertical-align: top;
-  font-weight: 400;
-}
-.compare-overview tbody td {
-  vertical-align: top;
-}
-.compare-overview tbody tr:last-child th {
-  border-bottom: none;
-}
-.compare-overview .row-name {
-  display: block;
-  font-weight: 600;
-  color: var(--color-ink);
-}
-.compare-overview .row-context {
-  display: block;
-  margin-top: 2px;
-  font-size: 0.72rem;
-  font-weight: 400;
-  color: var(--color-ink-faint);
-}
-.compare-overview .cell-value {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-.compare-overview .cell-bar {
-  display: block;
-  height: 4px;
-  width: 100%;
-  max-width: 7rem;
-  margin: 6px 0 0 auto;
-  border-radius: 2px;
-  background: var(--color-canvas);
-  overflow: hidden;
-}
-.compare-overview .cell-bar > span {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--color-celeste);
-}
-.compare-overview .cell-empty {
-  color: var(--color-ink-faint);
-}
-@media (max-width: 640px) {
-  .compare-overview .sticky-col {
-    min-width: 8.5rem;
-    max-width: 9.5rem;
-  }
-  .compare-overview thead th.territory-col {
-    min-width: 7rem;
-  }
-}
-.compare-overview .party-dot {
-  display: inline-block;
-  width: 10px;
-  height: 10px;
-  border-radius: 9999px;
-}
-@media (hover: hover) and (pointer: fine) {
-  .compare-overview tbody tr:not(.group-row):hover .sticky-col {
-    background: color-mix(in srgb, var(--color-primary-soft) 45%, var(--color-surface));
-  }
-  .compare-overview tbody tr.group-row:hover {
-    background: none;
-  }
-}
-
-/* Todo elemento presionable responde al tacto (feedback físico) */
-.pressable {
-  transition: transform 160ms var(--ease-out-strong);
-}
-.pressable:active {
-  transform: scale(0.97);
-}
-
-/* Grano sutil sobre toda la página: rompe la chatura digital sin distraer */
-body::after {
-  content: "";
-  position: fixed;
-  inset: 0;
-  z-index: 60;
-  pointer-events: none;
-  opacity: 0.028;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* Trama de puntos para el héroe (textura sobre el azul marino) */
-.dot-grid {
-  background-image: radial-gradient(rgb(255 255 255 / 0.13) 1px, transparent 1px);
-  background-size: 22px 22px;
-}
-
-/* Palabra destacada del héroe: celeste con brillo sutil, un solo acento */
-.hero-accent {
-  background: linear-gradient(115deg, var(--color-celeste-soft), var(--color-celeste) 65%);
-  -webkit-background-clip: text;
-  background-clip: text;
-  color: transparent;
-}
-
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
-  }
-
-  /* Reveal y PartyBars salen del servidor con su estado inicial en línea
-     (opacity 0, width 0): acá se muestran directo en su estado final, sin
-     depender de JS ni de la hidratación. */
-  [data-reveal] {
-    opacity: 1 !important;
-    transform: none !important;
-  }
-
-  [data-bar] {
-    width: var(--bar-w) !important;
   }
 }

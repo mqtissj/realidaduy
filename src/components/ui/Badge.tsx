@@ -1,3 +1,4 @@
+import { Swatch } from "@/components/map/MapLegend";
 import type { DataStatus } from "@/lib/types";
 
 const STATUS_LABEL: Record<DataStatus, string> = {
@@ -10,20 +11,17 @@ const STATUS_LABEL: Record<DataStatus, string> = {
 
 export function StatusBadge({ status }: { status: DataStatus }) {
   return (
-    <span className="inline-flex items-center rounded-full border border-line bg-surface px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-ink-soft">
+    <span className="ml-1 inline-block whitespace-nowrap border border-line bg-surface px-1.5 text-[0.82rem] text-ink-soft">
       {STATUS_LABEL[status]}
     </span>
   );
 }
 
+/** Un partido: su color y su nombre, siempre juntos. */
 export function PartyBadge({ color, name }: { color: string; name: string }) {
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface px-2.5 py-0.5 text-sm font-semibold text-ink">
-      <span
-        className="h-2.5 w-2.5 shrink-0 rounded-full border border-ink/20"
-        style={{ background: color }}
-        aria-hidden
-      />
+    <span className="lema">
+      <Swatch color={color} />
       {name}
     </span>
   );

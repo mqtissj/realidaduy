@@ -14,12 +14,15 @@ import "./globals.css";
 // Las fuentes viven en src/app/fonts (subconjunto latin de Google Fonts, licencia
 // OFL) en vez de bajarse de Google en cada build: a veces Google responde con
 // links sin extensión (fonts.gstatic.com/l/font?kit=…) y next/font/google corta
-// el build con "Cannot read properties of null (reading '1')". Son archivos
-// variables: uno por familia cubre todos los pesos que usa el sitio.
-const bricolage = localFont({
-  src: "./fonts/bricolage-grotesque-latin.woff2",
-  weight: "500 800",
-  variable: "--font-bricolage",
+// el build con "Cannot read properties of null (reading '1')". Source Sans 3 es un
+// archivo variable: cubre todos los pesos que usa el sitio.
+// Rambla (títulos y cifras) son dos archivos fijos, 400 y 700: no hay versión variable.
+const rambla = localFont({
+  src: [
+    { path: "./fonts/rambla-400.woff2", weight: "400" },
+    { path: "./fonts/rambla-700.woff2", weight: "700" },
+  ],
+  variable: "--font-rambla",
 });
 
 const sourceSans = localFont({
@@ -97,7 +100,7 @@ export const metadata: Metadata = {
 // fuente del sistema.
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="es" className={`${bricolage.variable} ${sourceSans.variable}`}>
+    <html lang="es" className={`${rambla.variable} ${sourceSans.variable}`}>
       <body className="min-h-dvh flex flex-col">
         {children}
       </body>

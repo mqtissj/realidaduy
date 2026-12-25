@@ -10,14 +10,11 @@ import Footer from "@/components/layout/Footer";
 export default function SiteChrome({ children }: { children: React.ReactNode }) {
   return (
     <>
-      <a
-        href="#contenido"
-        className="sr-only focus:not-sr-only focus:absolute focus:z-50 focus:bg-surface focus:px-4 focus:py-2 focus:text-primary"
-      >
+      <a href="#contenido" className="saltar">
         Saltar al contenido
       </a>
       <Header />
-      <main id="contenido" className="flex-1 pb-24 md:pb-0">
+      <main id="contenido" tabIndex={-1} className="flex-1">
         {children}
       </main>
       <Footer />

@@ -1,13 +1,30 @@
 // Formateo es-UY: coma decimal, punto de miles.
 
-const nf = (decimals: number) =>
-  new Intl.NumberFormat("es-UY", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
+const byDecimals = new Map<number, Intl.NumberFormat>();
+/** Armar un NumberFormat es caro y las tablas usan cientos de números: uno por cantidad de decimales. */
+function nf(decimals: number): Intl.NumberFormat {
+  let f = byDecimals.get(decimals);
+  if (!f) {
+    f = new Intl.NumberFormat("es-UY", {
+      minimumFractionDigits: decimals,
+      maximumFractionDigits: decimals,
+    });
+    byDecimals.set(decimals, f);
+  }
+  return f;
+}
 
 export function formatNumber(value: number, decimals = 0): string {
   return nf(decimals).format(value);
+}
+
+const free = new Intl.NumberFormat("es-UY", { maximumFractionDigits: 2 });
+/**
+ * El número como se lee en una frase: con los decimales que tenga, hasta dos, o
+ * con los que se pidan. El negativo lleva el signo menos y no un guion.
+ */
+export function formatFree(value: number, decimals?: number): string {
+  return (decimals === undefined ? free : nf(decimals)).format(value).replace("-", "−");
 }
 
 export function formatValue(value: number, unit: string, decimals: number): string {
@@ -29,11 +46,10 @@ export function formatDelta(delta: number, unit: string, decimals = 1): string {
   return `${sign}${n}${suffix}`;
 }
 
+const compact = new Intl.NumberFormat("es-UY", { notation: "compact", maximumFractionDigits: 1 });
+/** "12,5 k". El navegador escribe "K" hasta 9.999 y "k" de ahí en más: se deja siempre "k". */
 export function formatCompact(value: number): string {
-  return new Intl.NumberFormat("es-UY", {
-    notation: "compact",
-    maximumFractionDigits: 1,
-  }).format(value);
+  return compact.format(value).replace("K", "k");
 }
 
 /** Formato compacto para las leyendas del mapa, según la unidad del indicador. */

@@ -1,18 +1,14 @@
 import { SITE_INSTAGRAM_HANDLE, SITE_INSTAGRAM_URL } from "@/lib/site";
-import { cn } from "@/lib/utils";
 
 /** Link a la cuenta de Instagram, con el glifo dibujado acá (sin cargar nada de Meta). */
-export default function InstagramLink({ className }: { className?: string }) {
+export default function InstagramLink() {
   return (
     <a
       href={SITE_INSTAGRAM_URL}
       target="_blank"
       rel="noopener noreferrer"
       aria-label={`realidad.uy en Instagram, ${SITE_INSTAGRAM_HANDLE} (se abre en otra pestaña)`}
-      className={cn(
-        "pressable inline-flex items-center gap-2 rounded-lg text-sm font-semibold text-ink-soft transition-colors hover:text-primary",
-        className
-      )}
+      className="pie-ig"
     >
       <svg
         aria-hidden
