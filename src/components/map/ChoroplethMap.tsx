@@ -1,9 +1,7 @@
 "use client";
 
-import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { geoMercator, geoPath } from "d3-geo";
-import type { FeatureCollection, Feature, Geometry } from "geojson";
-import StateView from "@/components/ui/StateView";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MouseEvent, type PointerEvent } from "react";
+import { shapeHref, type MapFrame } from "@/lib/shapes";
 
 export interface MapEntry {
   fill: string;
@@ -12,21 +10,27 @@ export interface MapEntry {
 }
 
 type Props = {
-  geoUrl: string;
+  frame: MapFrame;
   /**
    * Capa de contexto no interactiva que se dibuja debajo (p. ej. los límites
    * departamentales bajo el mapa de municipios, que no cubren todo el país).
    */
-  backdropUrl?: string;
+  backdrop?: MapFrame;
   entries: Record<string, MapEntry>;
   selectedId?: string | null;
+  /** Territorio marcado desde afuera del mapa (el renglón de la lista que está abajo del mouse). */
+  hoveredId?: string | null;
   onSelect?: (id: string | null) => void;
-  /** Mostrar código corto en el centroide (solo pantallas medianas+). */
+  onHover?: (id: string | null) => void;
+  /** Mostrar código corto en el centro (solo pantallas medianas+). */
   showCodes?: boolean;
   title: string;
 };
 
-const WIDTH = 720;
+/** Montevideo mide 25 px en un celular: lleva alrededor un círculo invisible para acertarle con el dedo. */
+const MONTEVIDEO = "UY-MO";
+
+const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 // Navegadores sin :focus-visible tiran error al consultarlo: ahí se marca siempre.
 function isFocusVisible(el: Element): boolean {
@@ -38,34 +42,36 @@ function isFocusVisible(el: Element): boolean {
 }
 
 export default function ChoroplethMap({
-  geoUrl,
-  backdropUrl,
+  frame,
+  backdrop,
   entries,
   selectedId = null,
+  hoveredId = null,
   onSelect,
+  onHover,
   showCodes = true,
   title,
 }: Props) {
-  const [fc, setFc] = useState<FeatureCollection | null>(null);
-  const [backdropFc, setBackdropFc] = useState<FeatureCollection | null>(null);
-  const [error, setError] = useState(false);
-  const [tooltip, setTooltip] = useState<{ x: number; y: number; id: string } | null>(null);
+  const [tipId, setTipId] = useState<string | null>(null);
   // Territorio con foco de teclado: se marca con un contorno de dos tonos
   // (blanco y ámbar) dibujado encima, visible sobre cualquier relleno.
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const hideTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const afterMapId = useId();
+  const boxRef = useRef<HTMLDivElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+  const pressed = useRef<{ id: string; x: number; y: number } | null>(null);
+  const endId = useId();
+  const ids = Object.keys(frame.centers);
 
   // El cartel se cierra con Escape sin mover el mouse ni el foco (WCAG 1.4.13).
   useEffect(() => {
-    if (!tooltip) return;
+    if (!tipId) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setTooltip(null);
+      if (e.key === "Escape") setTipId(null);
     };
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
-  }, [tooltip]);
+  }, [tipId]);
 
   useEffect(
     () => () => {
@@ -74,207 +80,159 @@ export default function ChoroplethMap({
     []
   );
 
-  useEffect(() => {
-    let cancelled = false;
-    const load = (url: string) =>
-      fetch(url).then((r) => {
-        if (!r.ok) throw new Error(String(r.status));
-        return r.json() as Promise<FeatureCollection>;
-      });
-    Promise.all([load(geoUrl), backdropUrl ? load(backdropUrl) : Promise.resolve(null)])
-      .then(([data, backdrop]) => {
-        if (cancelled) return;
-        setFc(data);
-        setBackdropFc(backdrop);
-      })
-      .catch(() => {
-        if (!cancelled) setError(true);
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [geoUrl, backdropUrl]);
+  // El cartel va centrado sobre el territorio (no sigue al puntero), sin salirse de
+  // la pantalla: el de Colonia o el de Artigas se cortaban en el celular.
+  useBeforePaint(() => {
+    const box = boxRef.current;
+    const tip = tipRef.current;
+    if (!tipId || !box || !tip) return;
+    const edge = box.getBoundingClientRect().left;
+    const scale = box.clientWidth / frame.w;
+    const [cx, cy] = frame.centers[tipId];
+    const max = document.documentElement.clientWidth - 8 - edge - tip.offsetWidth;
+    const left = Math.max(8 - edge, Math.min(max, cx * scale - tip.offsetWidth / 2));
+    tip.style.left = `${left}px`;
+    tip.style.top = `${cy * scale - tip.offsetHeight - 10}px`;
+  }, [tipId, frame, entries]);
 
-  const layout = useMemo(() => {
-    if (!fc) return null;
-    if (backdropUrl && !backdropFc) return null;
-    // La proyección se ajusta a la capa de mayor extensión (el fondo cubre
-    // todo el país; los municipios, no).
-    const extentFc = backdropFc ?? fc;
-    const projection = geoMercator().fitWidth(WIDTH - 16, extentFc);
-    const path = geoPath(projection);
-    const bounds = path.bounds(extentFc);
-    const height = Math.ceil(bounds[1][1]) + 8;
-    const features = fc.features
-      .filter((f): f is Feature<Geometry> & { properties: { territoryId: string; name: string } } =>
-        Boolean(f.properties && (f.properties as { territoryId?: string }).territoryId)
-      )
-      .map((f) => ({
-        id: (f.properties as { territoryId: string }).territoryId,
-        name: (f.properties as { name: string }).name,
-        d: path(f) ?? "",
-        centroid: path.centroid(f),
-      }));
-    const backdropPaths = (backdropFc?.features ?? []).map((f) => path(f) ?? "");
-    return { height, features, backdropPaths };
-  }, [fc, backdropFc, backdropUrl]);
-
-  if (error) {
-    return <StateView kind="error" detail="No se pudo cargar el mapa." />;
-  }
-  if (!layout) {
-    return (
-      <div
-        role="status"
-        aria-label="Cargando mapa"
-        className="aspect-square w-full animate-pulse rounded-2xl bg-primary-soft"
-      />
-    );
-  }
-
-  // El cartel se ancla al centro del territorio (no sigue al puntero), así se
-  // puede pasar el mouse por encima sin que desaparezca (WCAG 1.4.13).
-  const showTooltip = (f: { id: string; centroid: [number, number] }) => {
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect) return;
-    const scale = rect.width / WIDTH;
-    setTooltip({ x: f.centroid[0] * scale, y: f.centroid[1] * scale, id: f.id });
-  };
-  const hideTooltipSoon = () => {
-    if (hideTimer.current) clearTimeout(hideTimer.current);
-    hideTimer.current = setTimeout(() => setTooltip(null), 200);
-  };
-  const keepTooltip = () => {
+  const keepTip = () => {
     if (hideTimer.current) clearTimeout(hideTimer.current);
   };
+  const showTip = (id: string) => {
+    keepTip();
+    setTipId(id);
+  };
+  // Con un respiro, para poder pasar el mouse al cartel sin que se vaya (WCAG 1.4.13).
+  const hideTipSoon = () => {
+    keepTip();
+    hideTimer.current = setTimeout(() => setTipId(null), 200);
+  };
 
-  const ordered = [...layout.features].sort((a, b) =>
-    a.id === selectedId ? 1 : b.id === selectedId ? -1 : 0
-  );
+  const toggle = (id: string) => onSelect?.(id === selectedId ? null : id);
+  const idAt = (e: MouseEvent | PointerEvent) =>
+    (e.target as Element).closest?.("[data-dep]")?.getAttribute("data-dep") ?? null;
 
-  const outlined = layout.features.filter((f) => f.id === selectedId || f.id === focusedId);
+  // El cartel puede aparecer abajo del dedo justo entre apretar y soltar, y ahí el
+  // click no cae en nadie: vale el territorio que se apretó.
+  const onPointerDown = (e: PointerEvent) => {
+    const id = idAt(e);
+    pressed.current = id ? { id, x: e.clientX, y: e.clientY } : null;
+  };
+  const onClick = (e: MouseEvent) => {
+    const p = pressed.current;
+    const id = idAt(e) ?? (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 4 ? p.id : null);
+    if (id) toggle(id);
+  };
+
+  const outlines: [string | null, string][] = [
+    [hoveredId !== selectedId ? hoveredId : null, "sobre"],
+    [selectedId !== focusedId ? selectedId : null, "elegido"],
+    [focusedId, "foco"],
+  ];
 
   return (
-    <div ref={containerRef} className="relative w-full">
+    <div
+      ref={boxRef}
+      className="coro"
+      data-elige={onSelect ? "" : undefined}
+      onPointerDownCapture={onSelect && onPointerDown}
+      onClick={onSelect && onClick}
+    >
       {/* Con teclado, cada territorio es una parada de Tab (136 en el mapa de
           municipios): este enlace permite saltear el mapa entero. */}
-      <a
-        href={`#${afterMapId}`}
-        className="sr-only focus:not-sr-only focus:absolute focus:left-2 focus:top-2 focus:z-20 focus:rounded-lg focus:bg-surface focus:px-3 focus:py-2 focus:text-sm focus:font-semibold focus:text-primary focus:shadow-overlay"
-      >
+      <a href={`#${endId}`} className="saltar-mapa">
         Saltar el mapa
       </a>
-      <svg
-        viewBox={`0 0 ${WIDTH} ${layout.height}`}
-        role="group"
-        aria-label={title}
-        className="h-auto w-full"
-      >
-        {layout.backdropPaths.map((d, i) => (
-          <path
-            key={`bg-${i}`}
-            d={d}
-            fill="var(--color-surface)"
-            stroke="var(--color-line)"
-            strokeWidth={1}
-            strokeLinejoin="round"
-            aria-hidden
-            className="pointer-events-none"
-          />
-        ))}
-        {ordered.map((f) => {
-          const entry = entries[f.id];
-          const selected = f.id === selectedId;
-          const aria = entry
-            ? `${entry.label}${entry.sublabel ? `, ${entry.sublabel}` : ""}`
-            : f.name;
+      <svg viewBox={`0 0 ${frame.w} ${frame.h}`} role="group" aria-label={title} className="mapa">
+        {backdrop ? (
+          <g className="fondo" aria-hidden="true">
+            {Object.keys(backdrop.centers).map((id) => (
+              <use key={id} href={shapeHref(backdrop.layer, id)} />
+            ))}
+          </g>
+        ) : null}
+        {ids.map((id) => {
+          const entry = entries[id];
+          if (!entry) return null;
           return (
-            <path
-              key={f.id}
-              d={f.d}
-              fill={entry?.fill ?? "var(--color-line)"}
-              stroke="var(--color-surface)"
-              strokeWidth={1}
-              strokeLinejoin="round"
+            <g
+              key={id}
+              data-dep={id}
+              className="terr"
               tabIndex={0}
-              role="button"
-              aria-label={aria}
-              aria-pressed={onSelect ? selected : undefined}
-              className="cursor-pointer transition-[fill-opacity] hover:fill-opacity-80 focus:outline-none"
-              onClick={() => onSelect?.(selected ? null : f.id)}
+              {...(onSelect ? { role: "button", "aria-pressed": id === selectedId } : { role: "img" })}
+              aria-label={entry.sublabel ? `${entry.label}, ${entry.sublabel}` : entry.label}
               onKeyDown={(e) => {
-                if (e.key === "Enter" || e.key === " ") {
+                if (onSelect && (e.key === "Enter" || e.key === " ")) {
                   e.preventDefault();
-                  onSelect?.(selected ? null : f.id);
+                  toggle(id);
                 }
               }}
-              onMouseEnter={() => showTooltip(f)}
-              onMouseLeave={hideTooltipSoon}
+              onMouseEnter={() => {
+                showTip(id);
+                onHover?.(id);
+              }}
+              onMouseLeave={() => {
+                hideTipSoon();
+                onHover?.(null);
+              }}
               onFocus={(e) => {
-                showTooltip(f);
-                if (isFocusVisible(e.currentTarget)) setFocusedId(f.id);
+                showTip(id);
+                if (isFocusVisible(e.currentTarget)) setFocusedId(id);
               }}
               onBlur={() => {
-                setTooltip(null);
+                setTipId(null);
                 setFocusedId(null);
               }}
-            />
+            >
+              <use href={shapeHref(frame.layer, id)} fill={entry.fill} />
+              {id === MONTEVIDEO ? (
+                <circle className="dedo" cx={frame.centers[id][0]} cy={frame.centers[id][1] + 6} r="26" />
+              ) : null}
+            </g>
           );
         })}
         {/* Contornos de selección y de foco, encima de todo para que ningún
-            vecino los tape: blanco debajo y color arriba, se ven sobre
+            vecino los tape: blanco abajo y color arriba, se ven sobre
             rellenos claros y oscuros (WCAG 1.4.11 y 2.4.7). */}
-        {outlined.map((f) => (
-          <g key={`outline-${f.id}`} aria-hidden className="pointer-events-none">
-            <path d={f.d} fill="none" stroke="var(--color-surface)" strokeWidth={5} strokeLinejoin="round" />
-            <path
-              d={f.d}
-              fill="none"
-              stroke={f.id === focusedId ? "var(--color-focus)" : "var(--color-ink)"}
-              strokeWidth={2.5}
-              strokeLinejoin="round"
-            />
-          </g>
-        ))}
-        {showCodes
-          ? layout.features.map((f) => (
-              <text
-                key={`label-${f.id}`}
-                x={f.centroid[0]}
-                y={f.centroid[1]}
-                textAnchor="middle"
-                className="pointer-events-none hidden select-none md:block"
-                style={{
-                  fontSize: 12,
-                  fontWeight: 700,
-                  fill: "var(--color-ink)",
-                  stroke: "var(--color-surface)",
-                  strokeWidth: 3,
-                  paintOrder: "stroke",
-                }}
-                aria-hidden
-              >
-                {f.id.split("-").pop()}
+        <g className="contornos" aria-hidden="true">
+          {outlines.map(([id, name]) =>
+            id && frame.centers[id] ? (
+              <g key={name}>
+                <use className="halo" href={shapeHref(frame.layer, id)} />
+                <use className={name} href={shapeHref(frame.layer, id)} />
+              </g>
+            ) : null
+          )}
+        </g>
+        {showCodes ? (
+          <g className="codigos" aria-hidden="true">
+            {ids.map((id) => (
+              <text key={id} x={frame.centers[id][0]} y={frame.centers[id][1]}>
+                {id.split("-").pop()}
               </text>
-            ))
-          : null}
+            ))}
+          </g>
+        ) : null}
       </svg>
-      <span id={afterMapId} tabIndex={-1} className="sr-only">
+      <span id={endId} tabIndex={-1} className="sr-only">
         Fin del mapa
       </span>
-      {tooltip && entries[tooltip.id] ? (
+      {tipId && entries[tipId] ? (
         <div
-          className="absolute z-10 max-w-56 -translate-x-1/2 -translate-y-[calc(100%+10px)] rounded-lg border border-line bg-surface px-3 py-2 text-sm shadow-overlay"
-          style={{ left: tooltip.x, top: tooltip.y }}
+          ref={tipRef}
+          data-dep={tipId}
+          data-no-export
+          className="globo"
           role="tooltip"
-          onMouseEnter={keepTooltip}
-          onMouseLeave={hideTooltipSoon}
+          onMouseEnter={keepTip}
+          onMouseLeave={hideTipSoon}
+          // Sin esto, apretar sobre el cartel le saca el foco al territorio, el
+          // cartel se esconde y el click se pierde.
+          onMouseDown={(e) => e.preventDefault()}
         >
-          <p className="font-bold text-ink">{entries[tooltip.id].label}</p>
-          {entries[tooltip.id].sublabel ? (
-            <p className="tnum text-ink-soft">{entries[tooltip.id].sublabel}</p>
-          ) : null}
+          <b>{entries[tipId].label}</b>
+          {entries[tipId].sublabel}
         </div>
       ) : null}
     </div>

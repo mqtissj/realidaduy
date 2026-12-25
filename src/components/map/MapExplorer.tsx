@@ -1,375 +1,249 @@
 "use client";
 
-import { useMemo, useState } from "react";
 import Link from "next/link";
-import { motion, useReducedMotion } from "motion/react";
+import { useRef, useState } from "react";
+import ShareButton from "@/components/share/ShareButton";
 import ChoroplethMap, { type MapEntry } from "@/components/map/ChoroplethMap";
 import { CategoricalLegend, SequentialLegend } from "@/components/map/MapLegend";
-import ShareButton from "@/components/share/ShareButton";
+import TerritoryTable from "@/components/map/TerritoryTable";
 import { PartyBadge } from "@/components/ui/Badge";
-import TableWrap from "@/components/ui/TableWrap";
-import { quantileScale } from "@/lib/scale";
+import DataTable from "@/components/ui/DataTable";
+import Fold from "@/components/ui/Fold";
+import { CONJUNTO_ELECCIONES_2025 } from "@/data/catalogo";
+import type { TerritoryCard, TerritoryMetric } from "@/lib/data/charts";
 import { legendFormat } from "@/lib/format";
-import { CATALOGO_NACIONAL, CONJUNTO_ELECCIONES_2025 } from "@/data/catalogo";
-import type { MetricSummary, TerritorySummary } from "@/lib/data/summaries";
+import { withUnit } from "@/lib/frases";
+import { quantileScale } from "@/lib/scale";
+import type { MapFrame } from "@/lib/shapes";
+
+/** El modo que pinta con el color del partido que gobierna. Los demás son el slug de un indicador. */
+const GOVERNMENT = "gobierno";
 
 export default function MapExplorer({
   territories,
-  geoUrl,
-  backdropUrl,
+  metrics,
+  frame,
+  backdrop,
   profileBase,
   mapTitle,
   defaultMode = "poblacion",
   showCodes = true,
 }: {
-  territories: TerritorySummary[];
-  geoUrl: string;
+  territories: TerritoryCard[];
+  metrics: TerritoryMetric[];
+  frame: MapFrame;
   /** Capa de contexto no interactiva bajo el mapa (ver ChoroplethMap). */
-  backdropUrl?: string;
-  /** Base del enlace "Ver perfil completo" (null = sin perfil individual). */
-  profileBase: string | null;
+  backdrop?: MapFrame;
+  /** De acá cuelga la página de cada territorio, si tiene. */
+  profileBase?: string;
   mapTitle: string;
   defaultMode?: string;
   showCodes?: boolean;
 }) {
-  // Modos disponibles: cada indicador con datos en ≥1 territorio + partido de gobierno.
-  const metricModes = useMemo(() => {
-    const seen = new Map<string, MetricSummary>();
-    for (const t of territories) {
-      for (const m of t.metrics) {
-        if (!seen.has(m.indicatorId)) seen.set(m.indicatorId, m);
-      }
-    }
-    return [...seen.values()];
-  }, [territories]);
-
-  const [mode, setMode] = useState<string>(defaultMode);
+  const [mode, setMode] = useState(defaultMode);
   const [selectedId, setSelectedId] = useState<string | null>(null);
-  const reduce = useReducedMotion();
+  const mapRef = useRef<HTMLDivElement>(null);
 
-  const byId = useMemo(
-    () => Object.fromEntries(territories.map((t) => [t.id, t])),
-    [territories]
-  );
+  const municipal = territories[0].level === "municipio";
+  const noun = municipal ? "municipio" : "departamento";
+  const metric = mode === GOVERNMENT ? undefined : metrics.find((m) => m.slug === mode);
+  const selected = territories.find((t) => t.id === selectedId);
+  const scale = metric && quantileScale(Object.values(metric.values));
+  const title = metric ? `${metric.name}, ${metric.source.when}` : "Partido de gobierno (2025)";
+  const sourceOf = (m: TerritoryMetric, id: string) => m.sources[m.origin[id] ?? 0];
 
-  const activeMetric = metricModes.find((m) => m.indicatorId === mode);
-
-  // Un mismo indicador puede venir de más de un origen según el territorio
-  // (p. ej. población municipal: OPP en el interior, INE en Montevideo).
-  const activeSources = useMemo(() => {
-    if (!activeMetric) return [];
-    const seen = new Map<string, MetricSummary>();
-    for (const t of territories) {
-      const m = t.metrics.find((x) => x.indicatorId === activeMetric.indicatorId);
-      if (m && !seen.has(m.sourceHref)) seen.set(m.sourceHref, m);
-    }
-    return [...seen.values()];
-  }, [territories, activeMetric]);
-
-  const scale = useMemo(() => {
-    if (!activeMetric) return null;
-    const values = territories
-      .map((t) => t.metrics.find((m) => m.indicatorId === activeMetric.indicatorId)?.value)
-      .filter((v): v is number => v !== undefined);
-    if (values.length < 2) return null;
-    return quantileScale(values);
-  }, [territories, activeMetric]);
-
-  const entries = useMemo(() => {
-    const out: Record<string, MapEntry> = {};
-    for (const t of territories) {
-      if (mode === "gobierno") {
-        out[t.id] = {
-          fill: t.gov?.color ?? "var(--color-line)",
+  const entries: Record<string, MapEntry> = {};
+  for (const t of territories) {
+    const v = metric?.values[t.id];
+    entries[t.id] = metric
+      ? {
           label: t.name,
-          sublabel: t.gov ? `Gobierno: ${t.gov.partyName}` : "Sin datos",
-        };
-      } else {
-        const metric = t.metrics.find((m) => m.indicatorId === mode);
-        out[t.id] = {
-          fill: metric && scale ? scale.fillFor(metric.value) : "var(--color-line)",
+          fill: v === undefined ? "var(--color-line)" : scale!.fillFor(v),
+          sublabel: v === undefined ? "Sin dato" : `${withUnit(metric, v)} (${sourceOf(metric, t.id).when})`,
+        }
+      : {
           label: t.name,
-          sublabel: metric ? `${metric.display} (${metric.periodLabel})` : "Sin datos",
+          fill: t.government?.color ?? "var(--color-line)",
+          sublabel: t.government ? `Gobierno: ${t.government.party}` : "Sin dato",
         };
-      }
-    }
-    return out;
-  }, [territories, mode, scale]);
+  }
 
-  const partiesInMap = useMemo(() => {
-    const seen = new Map<string, { color: string; label: string }>();
-    for (const t of territories) {
-      if (t.gov && !seen.has(t.gov.partyId)) {
-        seen.set(t.gov.partyId, { color: t.gov.color, label: t.gov.partyName });
-      }
-    }
-    return [...seen.values()];
-  }, [territories]);
-
-  const selected = selectedId ? byId[selectedId] : null;
-
-  // Lo mismo que muestra el mapa, en texto: el color no puede ser la única
-  // forma de leer el dato (WCAG 1.4.1 y 1.1.1). De mayor a menor.
-  const tableRows = useMemo(() => {
-    if (mode === "gobierno") {
-      return territories
-        .map((t) => ({
-          id: t.id,
-          name: t.name,
-          cells: [t.gov?.partyName ?? "Sin datos", t.gov?.electedName ?? "—"],
-        }))
-        .sort((a, b) => a.name.localeCompare(b.name, "es"));
-    }
-    return territories
-      .map((t) => ({ t, m: t.metrics.find((x) => x.indicatorId === mode) }))
-      .sort((a, b) => (b.m?.value ?? -Infinity) - (a.m?.value ?? -Infinity))
-      .map(({ t, m }) => ({
-        id: t.id,
-        name: t.name,
-        cells: [m?.display ?? "Sin datos", m?.periodLabel ?? "—"],
-      }));
-  }, [territories, mode]);
-  const tableHead =
-    mode === "gobierno"
-      ? ["Partido de gobierno", territories[0]?.level === "municipio" ? "Alcalde/sa" : "Intendente/a"]
-      : [activeMetric?.name ?? "Valor", "Período"];
-  const levelName = territories[0]?.level === "municipio" ? "Municipio" : "Departamento";
+  const close = () => {
+    // El foco vuelve al territorio, que es de donde salió: si no, se pierde al principio de la página.
+    mapRef.current?.querySelector<SVGGElement>(`.terr[data-dep="${selectedId}"]`)?.focus({ preventScroll: true });
+    setSelectedId(null);
+  };
 
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:gap-6">
-      <div className="min-w-0">
-        <div
-          role="group"
-          aria-label="Elegir qué mostrar en el mapa"
-          className="flex w-full flex-wrap gap-0.5 rounded-xl border border-line bg-surface p-1 shadow-card"
-        >
-          {[
-            ...metricModes.map((m) => [m.indicatorId, m.mapLabel] as const),
-            ["gobierno", "Gobierno"] as const,
-          ].map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={mode === value}
-              onClick={() => setMode(value)}
-              className={`pressable relative shrink-0 whitespace-nowrap rounded-lg px-2.5 py-1.5 text-sm font-semibold transition-colors duration-200 ${
-                mode === value ? "text-white" : "text-ink-soft hover:text-primary"
-              }`}
-            >
-              {mode === value ? (
-                <motion.span
-                  layoutId="modo-mapa-activo"
-                  aria-hidden
-                  className="absolute inset-0 rounded-lg bg-primary"
-                  transition={
-                    reduce
-                      ? { duration: 0 }
-                      : { type: "spring", duration: 0.45, bounce: 0.15 }
-                  }
-                />
-              ) : null}
-              <span className="relative z-10">{label}</span>
+    <div className="mapa-g">
+      <div>
+        <div role="group" aria-label="Elegir qué mostrar en el mapa" className="seg modos">
+          {[...metrics.map((m) => [m.slug, m.shortName]), [GOVERNMENT, "Gobierno"]].map(([value, label]) => (
+            <button key={value} type="button" aria-pressed={mode === value} onClick={() => setMode(value)}>
+              {label}
             </button>
           ))}
         </div>
 
-        <div data-share-card className="mt-3">
-          <div data-no-export className="flex justify-end">
-            <ShareButton
-              filename={`mapa-${mode}`}
-              title={
-                activeMetric
-                  ? `${activeMetric.name} (${activeMetric.periodLabel})`
-                  : "Partido de gobierno (2025)"
-              }
-            />
+        <div data-share-card ref={mapRef}>
+          <div className="mt-4 flex justify-end" data-no-export>
+            <ShareButton filename={`mapa-${mode}`} title={title} />
           </div>
-          <p hidden data-export-only className="font-display text-xl font-bold text-ink">
-            {activeMetric
-              ? `${activeMetric.name} · ${activeMetric.periodLabel}`
-              : "Partido de gobierno (2025)"}
+          <p hidden data-export-only className="h-ch font-display font-bold">
+            {title}
           </p>
-          <p hidden data-export-only className="mt-0.5 text-sm text-ink-soft">
-            {activeMetric
-              ? `Fuente: ${activeMetric.sourceShort}`
-              : "Fuente: Corte Electoral"}
+          <ChoroplethMap
+            frame={frame}
+            backdrop={backdrop}
+            entries={entries}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+            title={mapTitle}
+            showCodes={showCodes}
+          />
+          {metric ? (
+            <SequentialLegend breaks={scale!.breaks} format={legendFormat(metric.unit, metric.decimals)} title={title} />
+          ) : (
+            <CategoricalLegend title={title} items={partiesOf(territories)} />
+          )}
+          <p className="fuente">
+            Fuente:{" "}
+            {metric ? (
+              metric.sources.map((s, k) => (
+                <span key={s.href}>
+                  {k ? "; " : null}
+                  <a href={s.href} target="_blank" rel="noopener noreferrer">
+                    {s.dataset ? `${s.name}, “${s.dataset}”` : s.name}
+                  </a>
+                  {metric.sources.length > 1 ? ` (${s.territories} ${noun}s)` : null}
+                </span>
+              ))
+            ) : (
+              <a href={CONJUNTO_ELECCIONES_2025} target="_blank" rel="noopener noreferrer">
+                Corte Electoral, elecciones departamentales y municipales de mayo de 2025
+              </a>
+            )}
           </p>
-          <div className="mt-2">
-            <ChoroplethMap
-              geoUrl={geoUrl}
-              backdropUrl={backdropUrl}
-              entries={entries}
-              selectedId={selectedId}
-              onSelect={setSelectedId}
-              title={mapTitle}
-              showCodes={showCodes}
-            />
-          </div>
-
-          <div className="mt-4">
-            {mode === "gobierno" ? (
-              <CategoricalLegend items={partiesInMap} title="Partido de gobierno (2025)" />
-            ) : activeMetric && scale ? (
-              <SequentialLegend
-                breaks={scale.breaks}
-                format={legendFormat(activeMetric.unit, activeMetric.decimals)}
-                title={`${activeMetric.name} · ${activeMetric.periodLabel}`}
-              />
-            ) : null}
-            <p data-no-export className="mt-2 text-xs text-ink-faint">
-              Fuente:{" "}
-              {activeMetric ? (
-                activeSources.map((m, i) => (
-                  <span key={m.sourceHref}>
-                    {i > 0 ? " · " : null}
-                    <a
-                      className="underline decoration-line underline-offset-2 hover:decoration-primary"
-                      href={m.sourceHref}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      {m.datasetTitle
-                        ? `${m.sourceShort}, conjunto «${m.datasetTitle}» del ${CATALOGO_NACIONAL.name}`
-                        : `${m.sourceShort} (ver el dato)`}
-                    </a>
-                  </span>
-                ))
-              ) : (
-                <a
-                  className="underline decoration-line underline-offset-2 hover:decoration-primary"
-                  href={CONJUNTO_ELECCIONES_2025}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {`Corte Electoral, conjunto «Elecciones Departamentales y Municipales 2025» del ${CATALOGO_NACIONAL.name}`}
-                </a>
-              )}
-            </p>
-          </div>
         </div>
-        <details data-no-export className="fold mt-3">
-          <summary className="pressable inline-block rounded-lg text-sm font-semibold text-primary">
-            Ver los datos del mapa en una tabla
-          </summary>
-          <TableWrap label={`Datos del mapa: ${tableHead[0]}`} className="mt-2">
-            <table className="tabla min-w-[320px]">
-              <caption className="sr-only">
-                {mode === "gobierno"
-                  ? "Partido de gobierno de cada territorio del mapa"
-                  : `${activeMetric?.name ?? ""} en cada territorio del mapa, de mayor a menor`}
-              </caption>
-              <thead>
-                <tr>
-                  <th scope="col">{levelName}</th>
-                  {tableHead.map((h) => (
-                    <th key={h} scope="col" className={mode === "gobierno" ? undefined : "num"}>
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {tableRows.map((r) => (
-                  <tr key={r.id}>
-                    <th scope="row" className="text-left font-semibold">
-                      {r.name}
-                    </th>
-                    {r.cells.map((c, j) => (
-                      <td key={j} className={mode === "gobierno" ? undefined : "num"}>
-                        {c}
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </TableWrap>
-        </details>
-        <p className="mt-3 text-xs text-ink-faint">
-          Con teclado: Tab recorre los territorios, Enter o Espacio selecciona y Escape
-          cierra el cartel. El enlace «Saltar el mapa» aparece al empezar.
+
+        <Fold summary="Ver los datos del mapa en una tabla">
+          {metric ? (
+            <TerritoryTable
+              metric={metric}
+              places={territories}
+              population={metrics.find((m) => m.slug === "poblacion")?.values}
+              profileBase={profileBase}
+              noun={municipal ? "Municipio" : "Departamento"}
+            />
+          ) : (
+            <DataTable
+              showCaption
+              tall={territories.length > 25}
+              caption={`Partido de gobierno de cada ${noun}, 2025.`}
+              head={[
+                municipal ? "Municipio" : "Departamento",
+                "Partido de gobierno",
+                municipal ? "Alcalde o alcaldesa" : "Intendente",
+              ]}
+              textColumns={[1, 2]}
+              rows={[...territories]
+                .sort((a, b) => a.name.localeCompare(b.name, "es"))
+                .map((t) => ({
+                  key: t.id,
+                  cells: [
+                    t.name,
+                    t.government ? (
+                      <PartyBadge key="p" color={t.government.color} name={t.government.party} />
+                    ) : (
+                      "sin dato"
+                    ),
+                    t.government?.elected ?? "sin dato",
+                  ],
+                }))}
+            />
+          )}
+        </Fold>
+        <p className="fuente ayuda">
+          Con teclado: Tab recorre los {noun}s, Enter o Espacio elige y Escape cierra el cartel. El enlace “Saltar el
+          mapa” aparece al empezar.
+        </p>
+        <p className="sr-only" aria-live="polite">
+          {selected ? `${selected.name}: el resumen está después del mapa.` : ""}
         </p>
       </div>
 
       {selected ? (
-        <motion.aside
-          key={selected.id}
-          initial={reduce ? false : { opacity: 0, transform: "translateY(12px)" }}
-          animate={{ opacity: 1, transform: "translateY(0px)" }}
-          transition={{ duration: 0.25, ease: [0.23, 1, 0.32, 1] }}
-          aria-label={`Detalle de ${selected.name}`}
-          className="fixed inset-x-0 bottom-14 z-30 max-h-[55dvh] overflow-y-auto rounded-t-2xl border-t border-line bg-surface p-5 shadow-overlay md:bottom-0 lg:static lg:z-auto lg:mt-12 lg:max-h-none lg:rounded-2xl lg:border lg:shadow-card"
-        >
-          <div className="flex items-start justify-between gap-2">
+        <aside key={selected.id} className="resumen" aria-label={`Detalle de ${selected.name}`}>
+          <div className="res-t">
             <div>
-              <h2 className="font-display text-2xl font-bold">{selected.name}</h2>
-              {selected.capital ? (
-                <p className="text-sm text-ink-faint">Capital: {selected.capital}</p>
-              ) : null}
+              <h2>{selected.name}</h2>
+              {selected.capital ? <p>Capital: {selected.capital}</p> : null}
             </div>
-            <button
-              type="button"
-              onClick={() => setSelectedId(null)}
-              aria-label="Cerrar detalle"
-              className="rounded-lg border border-line px-2.5 py-1 text-sm font-bold text-ink-soft hover:bg-primary-soft"
-            >
-              ✕
+            <button type="button" onClick={close} aria-label={`Cerrar el detalle de ${selected.name}`}>
+              <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+                <path d="M3 3l10 10M13 3L3 13" />
+              </svg>
             </button>
           </div>
-
-          <dl className="mt-4 space-y-3.5 text-sm">
-            <div>
-              <dt className="font-bold text-ink-faint">
-                {selected.level === "municipio" ? "Alcalde/sa" : "Gobierno departamental"}
-              </dt>
-              <dd className="mt-1">
-                {selected.gov ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    <PartyBadge color={selected.gov.color} name={selected.gov.partyName} />
-                    {selected.gov.electedName ? (
-                      <span className="font-semibold">{selected.gov.electedName}</span>
-                    ) : null}
-                  </div>
+          <dl>
+            <div className="res-g">
+              <dt>{municipal ? "Gobierno municipal" : "Gobierno departamental"}</dt>
+              <dd>
+                {selected.government ? (
+                  <>
+                    <PartyBadge color={selected.government.color} name={selected.government.party} />{" "}
+                    {selected.government.elected ? <b>{selected.government.elected}</b> : null}
+                  </>
                 ) : (
-                  "Sin datos"
+                  "Sin dato"
                 )}
               </dd>
             </div>
-            {selected.metrics.map((m) => (
-              <div key={m.indicatorId} className="flex items-baseline justify-between gap-3 border-t border-line pt-3">
-                <dt className="text-ink-soft">{m.name}</dt>
-                <dd className="text-right">
-                  <span className="tnum font-bold text-ink">{m.display}</span>{" "}
-                  <span className="block text-xs text-ink-faint">
-                    {m.periodLabel} · {m.sourceShort}
-                  </span>
-                </dd>
-              </div>
-            ))}
-            {selected.level === "municipio" ? (
-              <div className="border-t border-line pt-3 text-xs text-ink-faint">
-                Los indicadores de la ECH (empleo, ingreso, pobreza) existen a nivel
-                departamental, no municipal.
-              </div>
-            ) : null}
+            {metrics
+              .filter((m) => m.values[selected.id] !== undefined)
+              .map((m) => {
+                const s = sourceOf(m, selected.id);
+                return (
+                  <div key={m.slug}>
+                    <dt>{m.name}</dt>
+                    <dd>
+                      <b>{withUnit(m, m.values[selected.id])}</b>
+                      <small>
+                        {s.when}, {s.name}
+                      </small>
+                    </dd>
+                  </div>
+                );
+              })}
           </dl>
-
+          {municipal ? (
+            <p className="fuente">
+              Empleo, ingreso y pobreza salen de la Encuesta Continua de Hogares, que llega hasta el departamento.
+            </p>
+          ) : null}
           {profileBase ? (
-            <Link
-              href={`${profileBase}/${selected.slug}`}
-              className="pressable mt-5 inline-block rounded-lg bg-primary px-4 py-2.5 font-display text-sm font-semibold text-white transition-colors hover:bg-primary-hover"
-            >
-              Ver perfil completo →
+            <Link className="btn" href={`${profileBase}/${selected.slug}`}>
+              Ver el perfil completo
             </Link>
           ) : null}
-        </motion.aside>
+        </aside>
       ) : (
-        <aside className="hidden lg:mt-12 lg:block">
-          <div className="rounded-2xl border border-dashed border-line bg-surface p-5 text-sm text-ink-soft">
-            Seleccioná un territorio en el mapa para ver su resumen.
-          </div>
+        <aside className="resumen vacio">
+          <p>Tocá un {noun} del mapa para ver su resumen.</p>
         </aside>
       )}
     </div>
   );
+}
+
+/** Los partidos que gobiernan algún territorio, del que tiene más al que tiene menos. */
+function partiesOf(territories: TerritoryCard[]): { color: string; label: string }[] {
+  const seen = new Map<string, { color: string; label: string; count: number }>();
+  for (const { government: g } of territories) {
+    if (!g) continue;
+    const entry = seen.get(g.partyId) ?? { color: g.color, label: g.party, count: 0 };
+    entry.count++;
+    seen.set(g.partyId, entry);
+  }
+  return [...seen.values()].sort((a, b) => b.count - a.count);
 }
