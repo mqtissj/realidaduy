@@ -36,24 +36,68 @@ function shapeFile(url: string): Promise<Document> {
   return file;
 }
 
+/** Lo que hace que una forma o un texto de SVG se vea como se ve. */
+const SVG_LOOK = [
+  "display",
+  "visibility",
+  "opacity",
+  "fill",
+  "fill-opacity",
+  "stroke",
+  "stroke-width",
+  "stroke-opacity",
+  "stroke-dasharray",
+  "stroke-linecap",
+  "stroke-linejoin",
+  "paint-order",
+  "vector-effect",
+  "shape-rendering",
+  "font-family",
+  "font-size",
+  "font-weight",
+  "letter-spacing",
+  "text-anchor",
+  "dominant-baseline",
+];
+/** En los resultados electorales, el alto de cada barra también sale de la hoja de estilos. */
+const BAR_LOOK = [...SVG_LOOK, "y", "height"];
+
 /**
- * Los mapas dibujan cada territorio con <use> y su forma está en otro archivo: en
- * la imagen no se vería. Cada <use> pasa a ser su trazo, con el color que tenía.
+ * html-to-image copia los SVG enteros, sin los estilos que les da la hoja de
+ * estilos: las barras salían negras y el gráfico de línea, tapado. Acá cada
+ * forma se lleva puesto lo suyo. Y los mapas dibujan cada territorio con <use> y
+ * su forma está en otro archivo: en la imagen, cada <use> pasa a ser su trazo.
  */
-async function inlineShapes(root: HTMLElement): Promise<void> {
-  for (const use of root.querySelectorAll("use")) {
-    const [url, id] = (use.getAttribute("href") ?? "").split("#");
-    if (!url || !id) continue;
-    const d = (await shapeFile(url)).getElementById(id)?.getAttribute("d");
-    if (!d) continue;
-    const seen = getComputedStyle(use);
-    const path = document.createElementNS(SVG_NS, "path");
-    path.setAttribute("d", d);
-    for (const p of ["fill", "fill-opacity", "stroke", "stroke-width", "stroke-linejoin"]) {
-      path.style.setProperty(p, seen.getPropertyValue(p));
+async function bakeSvgs(root: HTMLElement): Promise<void> {
+  // Primero se lee todo y después se escribe: intercalado, el navegador
+  // recalcula los estilos de la tarjeta por cada forma del mapa.
+  const looks = [...root.querySelectorAll<SVGElement>("svg *")].map((node) => {
+    const seen = getComputedStyle(node);
+    const properties = node.localName === "rect" ? BAR_LOOK : SVG_LOOK;
+    return { node, look: properties.map((p) => [p, seen.getPropertyValue(p)] as const) };
+  });
+  for (const { node, look } of looks) {
+    let target = node;
+    const [url, id] = node.localName === "use" ? (node.getAttribute("href") ?? "").split("#") : [];
+    const d = url && id ? (await shapeFile(url)).getElementById(id)?.getAttribute("d") : null;
+    if (d) {
+      target = document.createElementNS(SVG_NS, "path");
+      target.setAttribute("d", d);
+      node.replaceWith(target);
     }
-    use.replaceWith(path);
+    for (const [property, value] of look) if (value) target.style.setProperty(property, value);
   }
+}
+
+/** Una lista desplegable no se puede abrir en una imagen: queda escrito lo elegido.
+ * Se lee del original, porque al clonar vuelve a la opción del principio. */
+function writeSelects(card: HTMLElement, clone: HTMLElement): void {
+  const originals = card.querySelectorAll("select");
+  clone.querySelectorAll("select").forEach((select, i) => {
+    const chosen = document.createElement("b");
+    chosen.textContent = originals[i].selectedOptions[0]?.text ?? "";
+    select.replaceWith(chosen);
+  });
 }
 
 /** data:URL → Blob sin fetch (fetch a data: está bloqueado por la CSP). */
@@ -85,8 +129,7 @@ function buildBrandFooter(): HTMLElement {
     brand.appendChild(path);
   }
   const url = document.createElement("span");
-  url.style.cssText =
-    "font-family:var(--font-body),system-ui,sans-serif;font-size:12px;color:#5c6874;";
+  url.style.cssText = "font-family:var(--font-body),system-ui,sans-serif;font-size:12px;color:#5c6874;";
   url.textContent = `Datos con fuente · ${SITE_HOST}`;
   footer.append(brand, url);
   return footer;
@@ -112,9 +155,7 @@ const BRAND_CELESTE_SOFT = "#dde7f1";
 /** Familia tipográfica real detrás de una variable CSS (next/font la genera). */
 function fontStack(variable: string): string {
   const value =
-    typeof document !== "undefined"
-      ? getComputedStyle(document.body).getPropertyValue(variable).trim()
-      : "";
+    typeof document !== "undefined" ? getComputedStyle(document.body).getPropertyValue(variable).trim() : "";
   return `${value ? `${value}, ` : ""}system-ui, sans-serif`;
 }
 
@@ -181,11 +222,12 @@ function composeTvPlate(img: HTMLImageElement, cardWidth: number, cardHeight: nu
  */
 export async function captureCard(
   card: HTMLElement,
-  { format = "card" }: { format?: ExportFormat } = {}
+  { format = "card" }: { format?: ExportFormat } = {},
 ): Promise<CapturedImage> {
   const { toSvg, getFontEmbedCSS } = await import("html-to-image");
 
   const clone = card.cloneNode(true) as HTMLElement;
+  writeSelects(card, clone);
   clone.querySelectorAll("[data-no-export]").forEach((n) => n.remove());
   clone.querySelectorAll("[data-export-only]").forEach((n) => n.removeAttribute("hidden"));
   // --fondo es el color con que los números recortan la raya que pasa por atrás.
@@ -197,13 +239,12 @@ export async function captureCard(
   const holder = document.createElement("div");
   holder.setAttribute("aria-hidden", "true");
   holder.style.cssText =
-    `position:fixed;top:0;left:-200vw;width:${card.clientWidth + AIRE * 2}px;` +
-    "z-index:-1;pointer-events:none;";
+    `position:fixed;top:0;left:-200vw;width:${card.clientWidth + AIRE * 2}px;` + "z-index:-1;pointer-events:none;";
   holder.appendChild(clone);
   document.body.appendChild(holder);
 
   try {
-    await inlineShapes(clone);
+    await bakeSvgs(clone);
     if (!fontCssPromise) fontCssPromise = getFontEmbedCSS(clone);
     const width = clone.offsetWidth;
     const height = clone.offsetHeight;
@@ -256,11 +297,7 @@ export function downloadImage(image: CapturedImage, filename: string): void {
 }
 
 export function canCopyImage(): boolean {
-  return (
-    typeof navigator !== "undefined" &&
-    Boolean(navigator.clipboard) &&
-    typeof ClipboardItem !== "undefined"
-  );
+  return typeof navigator !== "undefined" && Boolean(navigator.clipboard) && typeof ClipboardItem !== "undefined";
 }
 
 export async function copyImage(image: CapturedImage): Promise<boolean> {
@@ -286,11 +323,7 @@ export function canShareImage(image: CapturedImage, filename: string): boolean {
   }
 }
 
-export async function shareImage(
-  image: CapturedImage,
-  filename: string,
-  title: string
-): Promise<boolean> {
+export async function shareImage(image: CapturedImage, filename: string, title: string): Promise<boolean> {
   try {
     await navigator.share({ files: [asFile(image, filename)], title });
     return true;

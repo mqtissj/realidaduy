@@ -36,14 +36,8 @@ export default function AllMetrics({ chosen, metrics }: { chosen: Compared[]; me
             <div key={t.id}>
               <dt>{t.name}</dt>
               <dd>
-                {t.government ? (
-                  <>
-                    {t.government.elected ? `${t.government.elected}, ` : null}
-                    <PartyBadge color={t.government.color} name={t.government.party} />
-                  </>
-                ) : (
-                  "Sin dato"
-                )}
+                {t.government?.elected ? <span className="block">{t.government.elected}</span> : null}
+                {t.government ? <PartyBadge color={t.government.color} name={t.government.party} /> : "Sin dato"}
               </dd>
             </div>
           ))}

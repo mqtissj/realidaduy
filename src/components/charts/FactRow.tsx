@@ -37,7 +37,7 @@ export default function FactRow({
                 : ""}
         </small>
       </Link>
-      <div className="min-w-0">
+      <div className="da-b">
         <BarRows
           column
           rows={territories

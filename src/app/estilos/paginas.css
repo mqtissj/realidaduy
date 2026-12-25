@@ -570,6 +570,10 @@ a.da-n:hover {
   clip-path: inset(50%);
 }
 
+.da-b {
+  min-width: 0;
+}
+
 .de-a-dos + .fuente {
   margin-top: 1.25rem;
 }
@@ -1051,7 +1055,11 @@ a.da-n:hover {
     grid-template-columns: minmax(0, 1fr) auto;
     gap: 2px 12px;
   }
-  .datos .filas {
+  .descargas li {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  .da-b {
     grid-column: 1 / -1;
     grid-row: 2;
   }
