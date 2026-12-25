@@ -25,7 +25,7 @@ export default function FactRow({
   return (
     <li>
       <Link className="da-n" href={`/indicadores/${m.slug}`}>
-        {m.shortName}
+        {m.name}
         <small>
           {shortLabel(m.source.when)}
           {m.unit === "cada mil"

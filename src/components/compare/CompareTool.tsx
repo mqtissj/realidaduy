@@ -1,316 +1,184 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import Link from "next/link";
-import ShareButton from "@/components/share/ShareButton";
-import CompareOverview from "@/components/compare/CompareOverview";
-import { formatDelta, formatNumber } from "@/lib/format";
-import type { MetricSummary, TerritorySummary } from "@/lib/data/summaries";
-import TableWrap from "@/components/ui/TableWrap";
+import BarRows from "@/components/charts/BarRows";
+import AllMetrics from "@/components/compare/AllMetrics";
+import SingleMetric from "@/components/compare/SingleMetric";
+import LocationMap from "@/components/map/LocationMap";
+import type { TerritoryCard, TerritoryMetric } from "@/lib/data/charts";
+import { amount } from "@/lib/frases";
+import type { MapFrame } from "@/lib/shapes";
 
-const EMPTY = "";
+/** Cada lugar tiene su color, el mismo en el selector, en el mapa y en las barras. */
+const TONES = ["hoy", "otro", undefined];
+const LABELS = ["Un territorio", "El otro", "Un tercero, si querés"];
 
-type View = "general" | "indicador";
-const VIEWS: { id: View; label: string }[] = [
-  { id: "general", label: "Vista general" },
-  { id: "indicador", label: "Un indicador" },
-];
+const VIEWS = [
+  { id: "todos", name: "Todos los datos" },
+  { id: "uno", name: "Un indicador" },
+] as const;
+type View = (typeof VIEWS)[number]["id"];
+
+export type Compared = TerritoryCard & { tone?: string };
+
+/** El departamento de un municipio: para marcarlo cuando el mapa es el del país. */
+const departmentOf = (id: string) => id.slice(0, 5);
 
 export default function CompareTool({
   territories,
+  metrics: allMetrics,
   initial,
+  country,
+  montevideo,
 }: {
-  territories: TerritorySummary[];
-  initial: string[];
+  territories: TerritoryCard[];
+  metrics: TerritoryMetric[];
+  /** Slugs. El tercero puede estar vacío. */
+  initial: [string, string, string];
+  country: MapFrame;
+  montevideo: MapFrame;
 }) {
-  const [picks, setPicks] = useState<string[]>([
-    initial[0] ?? EMPTY,
-    initial[1] ?? EMPTY,
-    initial[2] ?? EMPTY,
-  ]);
+  const [picks, setPicks] = useState<string[]>(initial);
+  const [view, setView] = useState<View>("todos");
+  const [slug, setSlug] = useState("poblacion");
 
-  const bySlug = useMemo(
-    () => Object.fromEntries(territories.map((t) => [t.slug + "|" + t.level, t])),
-    [territories]
-  );
-  const departments = territories.filter((t) => t.level === "departamento");
-  const municipios = territories.filter((t) => t.level === "municipio");
-
-  // Indicadores comparables: los que existen en al menos un territorio.
-  const indicatorOptions = useMemo(() => {
-    const seen = new Map<string, MetricSummary>();
-    for (const t of territories) {
-      for (const m of t.metrics) {
-        if (!seen.has(m.indicatorId)) seen.set(m.indicatorId, m);
-      }
-    }
-    return [...seen.values()];
-  }, [territories]);
-
-  const [indicatorId, setIndicatorId] = useState("poblacion");
-  const [view, setView] = useState<View>("general");
-  const meta =
-    indicatorOptions.find((m) => m.indicatorId === indicatorId) ?? indicatorOptions[0];
-
-  const chosen = picks
-    .filter((p) => p !== EMPTY)
-    .map((p) => bySlug[p])
-    .filter((t): t is TerritorySummary => Boolean(t));
-
-  const rows = chosen.map((t) => ({
-    territory: t,
-    metric: t.metrics.find((m) => m.indicatorId === meta?.indicatorId),
-  }));
-  const withData = rows.filter((r) => r.metric);
-  // Hombres y mujeres del mismo período, de los territorios que los tienen.
-  const bySex = withData.flatMap(({ territory, metric }) => {
-    const b = metric!.breakdowns?.find((x) => x.dimension === "sexo");
-    return b ? [{ territory, groups: b.groups }] : [];
+  const chosen: Compared[] = picks.flatMap((pick, k) => {
+    const t = territories.find((x) => x.slug === pick);
+    return t ? [{ ...t, tone: TONES[k] }] : [];
   });
-  const max = Math.max(...withData.map((r) => r.metric!.value), 1);
-  const base = withData[0];
+  const names = new Intl.ListFormat("es-UY").format(chosen.map((t) => t.name));
+  const levels = [...new Set(chosen.map((t) => t.level))].join(" ");
 
-  const update = (index: number, value: string) => {
-    setPicks((prev) => prev.map((p, i) => (i === index ? value : p)));
+  // La escala de cada barra sale de los territorios del mismo nivel: entre dos
+  // municipios, Montevideo entero no tiene nada que hacer.
+  const metrics = useMemo(() => {
+    const inLevel = new Set(territories.filter((t) => levels.includes(t.level)).map((t) => t.id));
+    return allMetrics.map((m) => ({
+      ...m,
+      values: Object.fromEntries(Object.entries(m.values).filter(([id]) => inLevel.has(id))),
+    }));
+  }, [allMetrics, territories, levels]);
+  const population = metrics.find((m) => m.slug === "poblacion");
+
+  const pick = (k: number, value: string) => {
+    const next = [...picks];
+    // Elegir el que ya está en el otro lado los da vuelta.
+    const repeated = value ? picks.indexOf(value) : -1;
+    if (repeated >= 0) next[repeated] = picks[k];
+    next[k] = value;
+    setPicks(next);
+    // La dirección queda lista para mandar.
+    const query = new URLSearchParams(["a", "b", "c"].flatMap((key, i) => (next[i] ? [[key, next[i]]] : [])));
+    window.history.replaceState(null, "", `?${query}`);
   };
 
-  // Pestañas accesibles: flechas izquierda/derecha cambian de vista.
-  const onTabKey = (e: React.KeyboardEvent<HTMLButtonElement>) => {
+  // Pestañas: las flechas cambian de vista.
+  const onTabKey = (e: React.KeyboardEvent) => {
     if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
     e.preventDefault();
-    const next = view === "general" ? "indicador" : "general";
+    const next = view === "todos" ? "uno" : "todos";
     setView(next);
-    document.getElementById(`tab-${next}`)?.focus();
+    document.getElementById(`vista-${next}`)?.focus();
   };
 
+  const onlyMunicipalities = chosen.every((t) => t.level === "municipio");
   return (
-    <div>
-      <fieldset className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-        <legend className="px-1 font-display text-sm font-bold text-ink-soft">
-          Elegí hasta 3 territorios
-        </legend>
-        <div className="grid gap-3 sm:grid-cols-3">
-          {[0, 1, 2].map((i) => (
-            <label key={i} className="block min-w-0 text-sm">
-              <span className="font-semibold text-ink-soft">
-                Territorio {i + 1}
-                {i === 2 ? " (opcional)" : ""}
-              </span>
-              <select
-                value={picks[i]}
-                onChange={(e) => update(i, e.target.value)}
-                className="mt-1 w-full min-w-0 rounded-lg border border-control-line bg-surface px-3 py-2.5 text-base"
-              >
-                <option value={EMPTY}>— Elegir —</option>
-                <optgroup label="Departamentos">
-                  {departments.map((t) => (
-                    <option key={t.id} value={t.slug + "|departamento"}>
-                      {t.name}
-                    </option>
-                  ))}
-                </optgroup>
-                <optgroup label="Municipios de Montevideo">
-                  {municipios.map((t) => (
-                    <option key={t.id} value={t.slug + "|municipio"}>
-                      {t.name}
-                    </option>
-                  ))}
-                </optgroup>
-              </select>
-            </label>
+    <>
+      <section className="ancho sec arriba" aria-labelledby="titulo">
+        <div className="cmp-g">
+          <div>
+            <h1 id="titulo">{names}</h1>
+            <p className="sr-only" aria-live="polite">
+              Comparando {names}
+            </p>
+            <div className="mandos">
+              {LABELS.map((label, k) => (
+                <label key={label} className={`elegir cmp-${"abc"[k]}`}>
+                  <span>{label}</span>
+                  <select
+                    value={picks[k]}
+                    onChange={(e) => pick(k, e.target.value)}
+                    className={picks[k] ? undefined : "vacio"}
+                  >
+                    {k === 2 ? <option value="">Ninguno</option> : null}
+                    <Options territories={territories} disabled={k === 2 ? picks.slice(0, 2) : []} />
+                  </select>
+                </label>
+              ))}
+            </div>
+            {population ? (
+              <>
+                <BarRows
+                  className="pareja"
+                  column
+                  rows={chosen.map((t) => ({
+                    key: t.id,
+                    name: t.name,
+                    value: population.values[t.id],
+                    text: amount(population, population.values[t.id]),
+                    tone: t.tone,
+                  }))}
+                />
+                <p className="fuente">
+                  Personas, {population.source.when}. {population.source.name}
+                </p>
+              </>
+            ) : null}
+          </div>
+          <LocationMap
+            frame={onlyMunicipalities ? montevideo : country}
+            marked={onlyMunicipalities ? chosen : chosen.map((t) => ({ id: departmentOf(t.id), name: t.name }))}
+          />
+        </div>
+      </section>
+
+      <div className="ancho sec junto">
+        <div className="seg" role="tablist" aria-label="Forma de comparar">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              id={`vista-${v.id}`}
+              type="button"
+              role="tab"
+              aria-selected={view === v.id}
+              aria-controls="comparacion"
+              tabIndex={view === v.id ? 0 : -1}
+              onClick={() => setView(v.id)}
+              onKeyDown={onTabKey}
+            >
+              {v.name}
+            </button>
           ))}
         </div>
-        {view === "indicador" ? (
-          <label className="mt-3 block text-sm">
-            <span className="font-semibold text-ink-soft">Indicador</span>
-            <select
-              value={meta?.indicatorId ?? ""}
-              onChange={(e) => setIndicatorId(e.target.value)}
-              className="mt-1 w-full min-w-0 rounded-lg border border-control-line bg-surface px-3 py-2.5 text-base sm:max-w-sm"
-            >
-              {indicatorOptions.map((m) => (
-                <option key={m.indicatorId} value={m.indicatorId}>
-                  {m.name} · {m.periodLabel}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : null}
-      </fieldset>
+        <div id="comparacion" role="tabpanel" aria-labelledby={`vista-${view}`} className="mt-7">
+          {view === "todos" ? (
+            <AllMetrics chosen={chosen} metrics={metrics} />
+          ) : (
+            <SingleMetric chosen={chosen} metrics={metrics} slug={slug} onPick={setSlug} names={names} />
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
 
-      <div
-        role="tablist"
-        aria-label="Forma de comparar"
-        className="mt-6 inline-flex rounded-xl border border-line bg-surface p-1"
-      >
-        {VIEWS.map((v) => (
-          <button
-            key={v.id}
-            id={`tab-${v.id}`}
-            type="button"
-            role="tab"
-            aria-selected={view === v.id}
-            aria-controls="compare-panel"
-            tabIndex={view === v.id ? 0 : -1}
-            onClick={() => setView(v.id)}
-            onKeyDown={onTabKey}
-            className={`pressable rounded-lg px-3.5 py-2 text-sm font-semibold transition-colors ${
-              view === v.id ? "bg-primary text-white" : "text-ink-soft hover:text-primary"
-            }`}
-          >
-            {v.label}
-          </button>
+function Options({ territories, disabled }: { territories: TerritoryCard[]; disabled: string[] }) {
+  const group = (level: TerritoryCard["level"], label: string) => (
+    <optgroup label={label}>
+      {territories
+        .filter((t) => t.level === level)
+        .sort((a, b) => a.name.localeCompare(b.name, "es"))
+        .map((t) => (
+          <option key={t.id} value={t.slug} disabled={disabled.includes(t.slug)}>
+            {t.name}
+          </option>
         ))}
-      </div>
-      <p className="sr-only" aria-live="polite">
-        {chosen.length >= 2 ? `Comparando ${chosen.map((t) => t.name).join(", ")}` : ""}
-      </p>
-
-      <div id="compare-panel" role="tabpanel" aria-labelledby={`tab-${view}`} className="mt-4">
-        {chosen.length < 2 || !meta ? (
-          <div className="rounded-2xl border border-dashed border-line bg-surface px-4 py-8 text-center text-ink-soft">
-            Elegí al menos dos territorios para comparar.
-          </div>
-        ) : view === "general" ? (
-          <div>
-            <CompareOverview territories={chosen} />
-            <p className="mt-3 text-xs text-ink-faint">
-              Cada fila muestra el último dato disponible de cada territorio, con su período y
-              su fuente. La barra indica el tamaño relativo dentro de la fila. Para el detalle de
-              un indicador, con diferencias y la imagen para compartir, usá «Un indicador».
-            </p>
-          </div>
-        ) : (
-          <figure data-share-card className="rounded-2xl border border-line bg-surface p-4 shadow-card md:p-5">
-            <div className="flex items-start justify-between gap-3">
-              <figcaption className="min-w-0">
-                <h2 className="font-display text-lg font-bold md:text-xl">{meta.name}</h2>
-                <p className="mt-0.5 text-sm text-ink-soft">
-                  {meta.periodLabel} · {meta.sourceShort}
-                </p>
-              </figcaption>
-              <ShareButton
-                filename={`comparacion-${meta.slug}`}
-                title={`Comparación: ${meta.name}`}
-              />
-            </div>
-            <div className="mt-4 space-y-2">
-              {rows.map(({ territory, metric }) => (
-                <div
-                  key={territory.id}
-                  className="grid grid-cols-[8rem_1fr_auto] items-center gap-2 text-sm sm:grid-cols-[11rem_1fr_auto]"
-                >
-                  <span className="truncate font-semibold">{territory.name}</span>
-                  {metric ? (
-                    <>
-                      <span aria-hidden className="h-5 overflow-hidden rounded-r-sm bg-primary-soft">
-                        <span
-                          className="block h-full rounded-r-sm bg-primary"
-                          style={{ width: `${Math.max((metric.value / max) * 100, 2)}%` }}
-                        />
-                      </span>
-                      <span className="tnum font-bold">{metric.display}</span>
-                    </>
-                  ) : (
-                    <span className="col-span-2 text-ink-faint">
-                      Sin datos para este nivel territorial
-                    </span>
-                  )}
-                </div>
-              ))}
-            </div>
-
-            {withData.length >= 2 && base ? (
-              <TableWrap label={`Comparación de ${meta.name}`} className="mt-5">
-                <table className="tabla min-w-[420px]">
-                  <caption className="sr-only">
-                    Comparación de {meta.name} entre los territorios elegidos
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Territorio</th>
-                      <th scope="col" className="num">{meta.name}</th>
-                      <th scope="col" className="num">Diferencia vs {base.territory.name}</th>
-                      <th scope="col" className="num">Diferencia %</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {withData.map(({ territory, metric }, i) => {
-                      const diff = metric!.value - base.metric!.value;
-                      const pct = (diff / base.metric!.value) * 100;
-                      const diffDisplay =
-                        meta.unit === "%"
-                          ? `${formatNumber(Math.abs(diff), 1)} pp`
-                          : formatNumber(Math.abs(diff), meta.decimals);
-                      return (
-                        <tr key={territory.id}>
-                          <td>{territory.name}</td>
-                          <td className="num">{metric!.display}</td>
-                          <td className="num">
-                            {i === 0 ? "—" : `${diff > 0 ? "+" : "−"}${diffDisplay}`}
-                          </td>
-                          <td className="num">
-                            {i === 0 ? "—" : `${pct > 0 ? "+" : "−"}${formatNumber(Math.abs(pct), 1)}%`}
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </TableWrap>
-            ) : null}
-            {bySex.length > 0 ? (
-              <TableWrap label={`${meta.name} por sexo`} className="mt-5">
-                <table className="tabla min-w-[420px]">
-                  <caption className="sr-only">
-                    {meta.name} por sexo en los territorios elegidos
-                  </caption>
-                  <thead>
-                    <tr>
-                      <th scope="col">Por sexo</th>
-                      {bySex[0].groups.map((g) => (
-                        <th key={g.group} scope="col" className="num">
-                          {g.label}
-                        </th>
-                      ))}
-                      {bySex[0].groups.length === 2 ? (
-                        <th scope="col" className="num">
-                          Diferencia ({bySex[0].groups[1].label.toLowerCase()} −{" "}
-                          {bySex[0].groups[0].label.toLowerCase()})
-                        </th>
-                      ) : null}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {bySex.map((r) => (
-                      <tr key={r.territory.id}>
-                        <td>{r.territory.name}</td>
-                        {r.groups.map((g) => (
-                          <td key={g.group} className="num">
-                            {g.display}
-                          </td>
-                        ))}
-                        {r.groups.length === 2 ? (
-                          <td className="num">
-                            {formatDelta(r.groups[1].value - r.groups[0].value, meta.unit, meta.decimals)}
-                          </td>
-                        ) : null}
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </TableWrap>
-            ) : null}
-            <p className="mt-3 text-xs text-ink-faint">
-              Fuente: {meta.sourceShort} · {meta.periodLabel}. Metodología y definición en{" "}
-              <Link className="font-semibold text-primary hover:underline" href={`/indicadores/${meta.slug}`}>
-                la página del indicador
-              </Link>
-              .
-            </p>
-          </figure>
-        )}
-      </div>
-    </div>
+    </optgroup>
+  );
+  return (
+    <>
+      {group("departamento", "Departamentos")}
+      {group("municipio", "Municipios de Montevideo")}
+    </>
   );
 }
