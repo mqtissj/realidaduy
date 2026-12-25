@@ -1,6 +1,6 @@
 import BarRows from "@/components/charts/BarRows";
 import ChartHeading from "@/components/charts/ChartHeading";
-import MultiLineChart, { type LineSeries } from "@/components/charts/MultiLineChart";
+import GroupLines from "@/components/charts/GroupLines";
 import DataTable from "@/components/ui/DataTable";
 import Fold from "@/components/ui/Fold";
 import {
@@ -14,7 +14,7 @@ import { groupData, type GroupData } from "@/lib/data/charts";
 import { getObservationSource } from "@/data/sources";
 import { formatFree } from "@/lib/format";
 import { amount, evenAmount, labelText, shortPeriod } from "@/lib/frases";
-import { barScale } from "@/lib/grafico";
+import { barScale, startsAtZero } from "@/lib/grafico";
 import type { BreakdownDimension, Indicator } from "@/lib/types";
 
 // Colores de las líneas por grupo: los mismos para cualquier apertura, sin asociar
@@ -111,17 +111,17 @@ function Evolution({ indicator, dimension }: { indicator: Indicator; dimension: 
   const total = (
     monthly ? getSeries(indicator.id, "UY", { periodLength: 7 }) : getHistorySeries(indicator.id, "UY")
   ).filter((o) => periods.includes(o.period));
-  const pointsOf = (obs: { period: string; value: number | null }[]) =>
-    periods.map((p) => ({ x: shortPeriod(p), y: obs.find((o) => o.period === p)!.value! }));
-  const series: LineSeries[] = [
+  const valuesOf = (obs: { period: string; value: number | null }[]) =>
+    periods.map((p) => obs.find((o) => o.period === p)!.value!);
+  const lines = [
     ...(total.length === periods.length
-      ? [{ key: "total", label: "Total", color: "var(--chart-1)", dashed: true, points: pointsOf(total) }]
+      ? [{ key: "total", label: "Total", color: "var(--chart-1)", dashed: true, values: valuesOf(total) }]
       : []),
     ...groups.map((g, k) => ({
       key: g.group,
       label: g.label,
       color: GROUP_COLORS[k % GROUP_COLORS.length],
-      points: pointsOf(g.obs),
+      values: valuesOf(g.obs),
     })),
   ];
   const by = DIMENSION_LABEL[dimension];
@@ -129,20 +129,24 @@ function Evolution({ indicator, dimension }: { indicator: Indicator; dimension: 
   return (
     <Fold summary={`Cómo viene cada grupo desde ${shortPeriod(periods[0])}`}>
       <div className="mt-3">
-        <MultiLineChart series={series} unit={indicator.unit} decimals={indicator.decimals} />
+        <GroupLines
+          metric={{ slug: indicator.slug, unit: indicator.unit, decimals: indicator.decimals }}
+          periods={periods}
+          lines={lines}
+        />
       </div>
       <p className="fuente mt-2">
-        {getObservationSource(indicator.sourceId, last)?.shortName}, serie {monthly ? "mensual" : "anual"}. El eje no
-        arranca en cero.
+        {getObservationSource(indicator.sourceId, last)?.shortName}, serie {monthly ? "mensual" : "anual"}.
+        {startsAtZero(lines.flatMap((l) => l.values)) ? "" : " El eje no arranca en cero."}
       </p>
       <DataTable
         tall
         caption={`${indicator.name} por ${by}, Uruguay`}
-        head={["Período", ...series.map((s) => s.label)]}
+        head={["Período", ...lines.map((l) => l.label)]}
         rows={periods
           .map((p, k) => ({
             key: p,
-            cells: [shortPeriod(p), ...series.map((s) => evenAmount(indicator, s.points[k].y))],
+            cells: [shortPeriod(p), ...lines.map((l) => evenAmount(indicator, l.values[k]))],
           }))
           .reverse()}
       />

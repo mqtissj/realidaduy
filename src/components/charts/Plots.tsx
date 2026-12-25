@@ -195,6 +195,67 @@ export function drawLine({ w, h, points, write = formatFree, marked }: PlotProps
   };
 }
 
+/** Una de las líneas de drawLines. Tiene un valor por período. */
+export interface GroupLine {
+  key: string;
+  values: number[];
+  color: string;
+  /** Punteada: se distingue sin depender del color. */
+  dashed?: boolean;
+}
+
+/** VARIAS LÍNEAS sobre el mismo eje: el total y cada grupo. Los nombres y los números van en la leyenda. */
+export function drawLines({
+  w,
+  h,
+  periods,
+  lines,
+  write,
+}: Pick<PlotProps, "w" | "h"> & { periods: string[]; lines: GroupLine[]; write: Write }): {
+  body: ReactNode;
+  X: (k: number) => number;
+  Y: (v: number) => number;
+} {
+  const all = lines.flatMap((l) => l.values);
+  const ticks = axisTicks(startsAtZero(all) ? 0 : Math.min(...all), Math.max(...all));
+  const lo = ticks[0];
+  const hi = ticks[ticks.length - 1];
+  const left = Math.ceil(Math.max(...ticks.map((t) => textWidth(write(t), 13)))) + 12;
+  const bottom = h - 28;
+  const X = (k: number) => left + (k / (periods.length - 1)) * (w - left - 8);
+  const Y = (n: number) => bottom - ((n - lo) / (hi - lo || 1)) * (bottom - 12);
+  return {
+    X,
+    Y,
+    body: (
+      <>
+        {ticks.map((t) => (
+          <g key={t}>
+            <path className={t === 0 ? "g-base" : "g-reja"} d={`M${left} ${r1(Y(t))}H${r1(w)}`} />
+            <Label x={left - 10} y={Y(t) + 4.5} className="g-eje" anchor="end">
+              {write(t)}
+            </Label>
+          </g>
+        ))}
+        {lines.map((l) => (
+          <path
+            key={l.key}
+            className="g-linea"
+            style={{ stroke: l.color }}
+            strokeDasharray={l.dashed ? "6 5" : undefined}
+            d={linePath(l.values.map((v, k) => [X(k), Y(v)]))}
+          />
+        ))}
+        {yearLabels(periods, X, w, left).map((a) => (
+          <Label key={a.text} x={a.x} y={h - 6} className="g-eje">
+            {a.text}
+          </Label>
+        ))}
+      </>
+    ),
+  };
+}
+
 /** COLUMNAS: una por período, siempre desde cero. La última es la que manda. */
 export function drawColumns({
   w,

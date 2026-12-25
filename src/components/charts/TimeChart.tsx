@@ -1,13 +1,11 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 import { Canvas, drawColumns, drawLine, drawSmallLine } from "@/components/charts/Plots";
+import { useBoxSize } from "@/components/charts/use-box-size";
 import { amount, looseAmount, quarterPeriod, round2, shortPeriod, type Metric } from "@/lib/frases";
 import { formatFree } from "@/lib/format";
 import { clamp, r1, textWidth, type SeriesPoint } from "@/lib/grafico";
-
-// useLayoutEffect avisa por consola si corre en el servidor: ahí no hay nada que medir.
-const useBeforePaint = typeof window === "undefined" ? useEffect : useLayoutEffect;
 
 const dateFor = (period: string) => (period.includes("-Q") ? quarterPeriod(period) : shortPeriod(period));
 
@@ -45,24 +43,9 @@ export default function TimeChart({
   readable?: boolean;
   className?: string;
 }) {
-  const box = useRef<HTMLDivElement>(null);
-  const [size, setSize] = useState({ w: baseWidth, h: height });
+  const { box, w, h } = useBoxSize(baseWidth, height);
   const [at, setAt] = useState<number | null>(null);
   const [spoken, setSpoken] = useState("");
-
-  useBeforePaint(() => {
-    const el = box.current;
-    if (!el) return;
-    const measure = () => {
-      const w = Math.max(120, Math.round(el.clientWidth));
-      const h = Math.round(el.clientHeight);
-      setSize((s) => (Math.abs(s.w - w) < 2 && s.h === h ? s : { w, h }));
-    };
-    measure();
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
 
   // Con el dedo la lectura queda puesta hasta tocar en otro lado.
   useEffect(() => {
@@ -72,9 +55,8 @@ export default function TimeChart({
     };
     document.addEventListener("pointerdown", release);
     return () => document.removeEventListener("pointerdown", release);
-  }, [at]);
+  }, [at, box]);
 
-  const { w, h } = size;
   const plot = { w, h, points, write: (v: number) => looseAmount(metric, v) };
   const { body, spots } =
     shape === "linea"
