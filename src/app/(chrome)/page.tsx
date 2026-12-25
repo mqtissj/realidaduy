@@ -1,178 +1,223 @@
 import Link from "next/link";
-import MetricCard from "@/components/charts/MetricCard";
+import MetricSheet from "@/components/charts/MetricSheet";
+import RunoffVotes, { runoffGap, runoffTurnout } from "@/components/elections/RunoffVotes";
+import TimeChart from "@/components/charts/TimeChart";
+import DepartmentList from "@/components/map/DepartmentList";
 import HeroMap from "@/components/map/HeroMap";
-import PartyBars from "@/components/charts/PartyBars";
-import Reveal from "@/components/ui/Reveal";
-import { TextureLink } from "@/components/cult/TextureButton";
-import { getElectionResults, getParty } from "@/data/elections";
+import PlaceBlock from "@/components/map/PlaceBlock";
+import ShareButton from "@/components/share/ShareButton";
+import { activeIndicators, getIndicator } from "@/data/dictionary";
+import { getHistorySeries, getObservations } from "@/lib/data";
+import { countryData, departmentData, placeMetric, places } from "@/lib/data/charts";
+import { formatFree } from "@/lib/format";
+import { yearOf } from "@/lib/frases";
+import { mapFrame } from "@/lib/geo";
 
-const HOY = [
-  "tasa-desempleo",
-  "inflacion-interanual",
-  "dolar",
+/** Los seis botones de "¿Dónde más y dónde menos?". */
+const PLACE_IDS = [
   "pobreza-personas",
-  "pib-variacion",
-  "poblacion",
-  "salario-minimo",
-  "indice-medio-salarios",
+  "informalidad",
+  "tasa-desempleo",
+  "esperanza-vida",
+  "homicidios-100k",
+  "ingreso-medio-hogar",
 ];
 
+const map = mapFrame("departamentos");
+
 export default function Home() {
-  const balotaje = getElectionResults("balotaje-2024", "UY")
-    .sort((a, b) => (b.pct ?? 0) - (a.pct ?? 0))
-    .map((r) => {
-      const p = getParty(r.partyId)!;
-      return { name: `${r.electedName} (${p.shortName})`, color: p.color, pct: r.pct ?? 0 };
-    });
+  const placeMetrics = PLACE_IDS.map((id) => placeMetric(getIndicator(id)!)!);
+  const byDepartment = activeIndicators.filter((i) => departmentData(i)).length;
   return (
     <>
-      <section className="on-dark relative overflow-hidden bg-gradient-to-b from-primary to-primary-hover text-white">
-        <div aria-hidden className="dot-grid absolute inset-0" />
-        <div
-          aria-hidden
-          className="absolute -right-32 top-1/2 h-[36rem] w-[36rem] -translate-y-1/2 rounded-full bg-celeste/15 blur-3xl"
-        />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 py-14 md:grid-cols-12 md:px-6 md:py-20">
-          <div className="md:col-span-7">
-            <Reveal>
-              <p className="text-sm font-bold uppercase tracking-[0.2em] text-celeste-soft">
-                Entendé Uruguay, territorio por territorio
-              </p>
-            </Reveal>
-            <Reveal delay={0.08}>
-              <h1 className="mt-3 max-w-2xl font-display text-5xl font-extrabold tracking-tight md:text-7xl">
-                Uruguay, <span className="hero-accent">en datos.</span>
-              </h1>
-            </Reveal>
-            <Reveal delay={0.16}>
-              <p className="mt-5 max-w-xl text-lg text-white/85 md:text-xl">
-                La realidad política, económica y social del país, con datos públicos
-                verificables: cada cifra muestra su fuente y su metodología.
-              </p>
-            </Reveal>
-            <Reveal delay={0.24}>
-              <div className="mt-8 flex flex-wrap items-center gap-3">
-                <TextureLink href="/mapa" variant="inverse">
-                  Explorá el mapa
-                </TextureLink>
-                <Link
-                  href="/elecciones"
-                  className="rounded-[10px] border border-white/40 px-5 py-2.5 font-display text-sm font-semibold text-white transition-colors hover:bg-white/10 md:text-base"
-                >
-                  ¿Cómo votó Uruguay?
-                </Link>
-              </div>
-            </Reveal>
-          </div>
-          <div className="md:col-span-5">
-            <HeroMap className="mx-auto max-w-xs md:max-w-sm" />
-          </div>
-        </div>
-      </section>
-
-      <p className="mx-auto max-w-6xl px-4 pt-6 text-center text-sm text-ink-faint md:px-6">
-        Plataforma ciudadana independiente, sin afiliación partidaria, hecha con datos abiertos.
-      </p>
-
-      <section aria-labelledby="uruguay-hoy" className="mx-auto max-w-6xl px-4 py-10 md:px-6 md:py-14">
-        <div className="flex flex-wrap items-baseline justify-between gap-2">
-          <h2 id="uruguay-hoy" className="font-display text-2xl font-bold md:text-3xl">
-            Uruguay hoy
-          </h2>
-          <p className="text-sm text-ink-faint">
-            Último dato disponible por indicador. Tocá una tarjeta para ver detalle y fuente.
-          </p>
-        </div>
-        <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {HOY.map((id, i) => (
-            <Reveal
-              key={id}
-              delay={Math.min(i * 0.05, 0.3)}
-              className={i === 0 ? "sm:col-span-2 lg:col-span-2" : ""}
-            >
-              <MetricCard indicatorId={id} featured={i === 0} />
-            </Reveal>
-          ))}
-        </div>
-      </section>
-
-      <section aria-label="Secciones principales" className="mx-auto max-w-6xl px-4 pb-14 md:px-6">
-        <div className="grid gap-4 md:grid-cols-5">
-          <Reveal className="md:col-span-3">
-            <Link
-              href="/elecciones"
-              className="group flex h-full flex-col justify-between rounded-2xl border border-line bg-celeste-soft/50 p-6 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-celeste md:p-8"
-            >
-              <div>
-                <h3 className="font-display text-2xl font-bold text-ink md:text-3xl">
-                  ¿Cómo votó Uruguay?
-                </h3>
-                <p className="mt-2 max-w-md text-ink-soft">
-                  Resultados de 2024 y 2025, con mapa por partido ganador y datos
-                  completos de cada departamento.
-                </p>
-                <div className="mt-4 max-w-md">
-                  <PartyBars compact rows={balotaje} />
-                  <p className="mt-1.5 text-xs text-ink-faint">
-                    Balotaje 2024 · % sobre votos válidos · Corte Electoral
-                  </p>
-                </div>
-              </div>
-              <p className="mt-6 font-display font-semibold text-primary group-hover:underline">
-                Ver elecciones →
-              </p>
-            </Link>
-          </Reveal>
-          <Reveal delay={0.08} className="md:col-span-2">
-            <Link
-              href="/comparar"
-              className="group flex h-full flex-col justify-between rounded-2xl border border-line bg-surface p-6 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-celeste"
-            >
-              <div>
-                <h3 className="font-display text-xl font-bold text-ink">Compará territorios</h3>
-                <p className="mt-2 text-sm text-ink-soft">
-                  Elegí hasta tres departamentos o municipios y miralos lado a lado.
-                </p>
-              </div>
-              <p className="mt-6 font-display font-semibold text-primary group-hover:underline">
-                Ir al comparador →
-              </p>
-            </Link>
-          </Reveal>
-          <Reveal delay={0.12} className="md:col-span-5">
-            <Link
-              href="/montevideo/municipios"
-              className="group flex flex-col items-start justify-between gap-4 rounded-2xl bg-primary p-6 text-white shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:bg-primary-hover md:flex-row md:items-center"
-            >
-              <div>
-                <h3 className="font-display text-xl font-bold">
-                  Montevideo, municipio por municipio
-                </h3>
-                <p className="mt-1 text-sm text-white/80">
-                  Los 8 municipios de la capital: gobierno, población y comparaciones.
-                </p>
-              </div>
-              <p className="shrink-0 font-display font-semibold text-celeste-soft group-hover:underline">
-                Ver municipios →
-              </p>
-            </Link>
-          </Reveal>
-        </div>
-      </section>
-
-      <section aria-label="Fuentes y metodología" className="border-t border-line bg-surface">
-        <div className="mx-auto flex max-w-6xl flex-col items-start justify-between gap-4 px-4 py-10 md:flex-row md:items-center md:px-6">
+      <section className="hero" aria-labelledby="titulo">
+        <div className="ancho hero-g">
           <div>
-            <h2 className="font-display text-xl font-bold">Cada cifra con su fuente</h2>
-            <p className="mt-1 text-sm text-ink-soft">
-              INE, BCU, Corte Electoral y más: mirá de dónde sale cada dato y cómo se calcula.
+            <h1 id="titulo">Uruguay, en datos.</h1>
+            <p className="bajada">
+              La realidad política, económica y social del país, con datos públicos verificables: cada cifra
+              muestra su fuente y su metodología.
+            </p>
+            <p className="botones">
+              <Link className="btn claro" href="/mapa">
+                Explorá el mapa
+              </Link>
+              <Link className="btn linea-clara" href="/elecciones">
+                ¿Cómo votó Uruguay?
+              </Link>
             </p>
           </div>
-          <TextureLink href="/fuentes" variant="secondary" className="shrink-0">
-            Ver fuentes y metodología
-          </TextureLink>
+          <div className="hero-m">
+            <HeroMap frame={map} names={Object.fromEntries(places.map((p) => [p.id, p.name]))} />
+          </div>
         </div>
       </section>
+
+      <section className="ancho sec" aria-labelledby="uruguay-hoy">
+        <h2 id="uruguay-hoy">Uruguay hoy</h2>
+        <ul className="mosaico">
+          <MetricSheet indicatorId="pobreza-personas" columns={20} height={230} narrowHeight={190} />
+          <MetricSheet indicatorId="tasa-desempleo" columns={28} height={230} narrowHeight={170} />
+          <MetricSheet indicatorId="inflacion-interanual" columns={16} />
+          <MetricSheet indicatorId="indice-medio-salarios" columns={16} />
+          <MetricSheet indicatorId="dolar" columns={16} />
+          <MetricSheet indicatorId="salario-minimo" columns={12} />
+          <MetricSheet indicatorId="pib-variacion" columns={24} height={146} />
+          <MetricSheet indicatorId="poblacion" columns={12} />
+        </ul>
+      </section>
+
+      <section className="ancho sec" aria-labelledby="donde" data-share-card>
+        <div className="titulo-g">
+          <div>
+            <h2 id="donde">¿Dónde más y dónde menos?</h2>
+            <p className="intro">Los 19 departamentos en el mapa y en orden. La raya negra es el valor del país.</p>
+          </div>
+          <ShareButton filename="donde-mas-y-donde-menos" title="¿Dónde más y dónde menos?" />
+        </div>
+        <PlaceBlock
+          frame={map}
+          places={places}
+          metrics={placeMetrics}
+          more={<Link href="/mapa">Los {byDepartment} indicadores</Link>}
+        />
+      </section>
+
+      <InfantMortality />
+
+      <section className="ancho sec" aria-labelledby="balotaje" data-share-card>
+        <div className="titulo-g">
+          <h2 id="balotaje">El balotaje se definió por {runoffGap} votos</h2>
+          <ShareButton filename="balotaje-2024" title={`El balotaje se definió por ${runoffGap} votos`} />
+        </div>
+        <RunoffVotes />
+        <p className="lectura">Fue en noviembre de 2024. {runoffTurnout}</p>
+        <p className="fuente">Corte Electoral, escrutinio definitivo</p>
+        <p data-no-export>
+          <Link className="btn mt-4" href="/elecciones">
+            Ver el voto en cada departamento
+          </Link>
+        </p>
+      </section>
+
+      <section className="ancho sec" aria-labelledby="tu-departamento">
+        <h2 id="tu-departamento">Buscá tu departamento</h2>
+        <DepartmentList />
+      </section>
+
+      <WhereItComesFrom />
     </>
+  );
+}
+
+/** Cincuenta años de un solo dato, con su primer y su último valor como título. */
+function InfantMortality() {
+  const indicator = getIndicator("mortalidad-infantil")!;
+  const points = getHistorySeries(indicator.id, "UY").map((o) => ({ period: o.period, value: o.value! }));
+  const first = points[0];
+  const last = points[points.length - 1];
+  const latest = countryData(indicator).latest!;
+  const title = `En ${first.period}, ${formatFree(first.value, 0)} de cada mil bebés no llegaban al año. En ${last.period}, ${formatFree(last.value)}.`;
+  // Las cantidades vienen en la nota del dato: si algún año no están, la frase no va.
+  const note = getObservations(indicator.id, "UY").find((o) => o.period === last.period)?.notes ?? "";
+  const counts = /([\d.]*\d) muertes de menores de un año y ([\d.]*\d) nacimientos/.exec(note);
+  return (
+    <section className="banda" aria-labelledby="mortalidad">
+      <div className="ancho sec" data-share-card>
+        <div className="titulo-g">
+          <h2 id="mortalidad">{title}</h2>
+          <ShareButton filename="mortalidad-infantil" title={title} />
+        </div>
+        <TimeChart
+          metric={{ slug: indicator.slug, unit: indicator.unit, decimals: indicator.decimals }}
+          points={points}
+          shape="linea"
+          title={title}
+          height={340}
+          narrowHeight={250}
+          baseWidth={1136}
+          readable
+        />
+        {counts ? (
+          <p className="lectura">
+            En {last.period} murieron {counts[1]} bebés antes de cumplir un año, sobre {counts[2]} nacimientos.
+          </p>
+        ) : null}
+        <p className="fuente">
+          <Link href={`/indicadores/${indicator.slug}`}>{indicator.name}</Link> cada 1.000 nacidos vivos,{" "}
+          {latest.source.name}
+        </p>
+      </div>
+    </section>
+  );
+}
+
+/** De cuándo es el último dato de cada indicador, contado por año. */
+function dataAge() {
+  const dated = activeIndicators.flatMap((i) => {
+    const { latest } = countryData(i);
+    if (latest) return [{ year: yearOf(latest.obs.period), when: latest.source.when }];
+    const d = departmentData(i);
+    return d ? [{ year: /\d{4}/.exec(d.source.when)![0], when: d.source.when }] : [];
+  });
+  const years = [...new Set(dated.map((d) => d.year))].sort();
+  const points = years.map((year) => ({ period: year, value: dated.filter((d) => d.year === year).length }));
+  const oldest = dated.filter((d) => d.year === years[0]);
+  const census = oldest.every((d) => d.when.startsWith("Censo"));
+  return { total: dated.length, points, oldest: census ? `el Censo ${years[0]}` : years[0] };
+}
+
+function WhereItComesFrom() {
+  const { total, points, oldest } = dataAge();
+  const now = points[points.length - 1];
+  return (
+    <section className="ancho sec carta" aria-labelledby="de-donde-sale">
+      <h2 id="de-donde-sale">De dónde sale cada dato</h2>
+      {/* Los horarios son los de .github/workflows/actualizar-datos.yml: si cambian
+          allá, cambian acá. */}
+      <div className="carta-t">
+        <p>
+          El 5 de cada mes, a las 10 de la mañana, un proceso sale a buscar lo nuevo al INE, el Banco Central, el
+          Ministerio del Interior, la Corte Electoral, ANDE, el MEC y la UdelaR. El dólar se actualiza de lunes a
+          viernes, a las 7 de la tarde.
+        </p>
+        <p>
+          Cada dato pasa por un validador que controla períodos, totales y fuentes. Los del mes, además, los revisa
+          una persona antes de que salgan. Si algo no cierra, queda el dato anterior con su fecha.
+        </p>
+        <h3>Lo que este sitio no hace</h3>
+        <ul className="no">
+          <li>No rellena huecos. Si un departamento no tiene el dato, dice “sin dato”.</li>
+          <li>
+            No baja a barrios. Lo más chico que hay es el municipio, y la mayoría de los datos llega solo hasta el
+            departamento.
+          </li>
+          <li>
+            No te da el margen de error por departamento, porque no está publicado. Con muestras chicas, una
+            diferencia de un punto puede ser casualidad.
+          </li>
+        </ul>
+        <p>
+          <Link className="btn" href="/fuentes">
+            Fuentes y metodología
+          </Link>
+        </p>
+      </div>
+      <div className="edad">
+        <h3>De qué año es el último dato</h3>
+        <TimeChart
+          metric={{ slug: "", unit: "indicadores", decimals: 0 }}
+          points={points}
+          shape="columnas"
+          title={`Año del último dato de cada indicador: ${points.map((p) => `${p.period}, ${p.value}`).join("; ")}`}
+          height={190}
+          baseWidth={440}
+        />
+        <p>
+          {now.value} de los {total} indicadores tienen un dato de {now.period}. Hay {points[0].value} que siguen en{" "}
+          {oldest}: son los más viejos del sitio.
+        </p>
+      </div>
+    </section>
   );
 }
