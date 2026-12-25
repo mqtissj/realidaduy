@@ -138,8 +138,7 @@ export default function ShareButton({
               ? "Imagen copiada al portapapeles."
               : "";
 
-  const actionClass =
-    "pressable w-full rounded-lg px-3 py-2 text-sm font-semibold transition-colors";
+  const actionClass = "btn chico w-full";
 
   return (
     <div ref={wrapRef} data-no-export className="relative inline-block">
@@ -153,7 +152,7 @@ export default function ShareButton({
         disabled={phase === "working"}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="pressable inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs font-semibold text-ink-soft transition-colors hover:border-celeste hover:text-primary disabled:opacity-60"
+        className="btn hueco chico"
       >
         <svg
           aria-hidden
@@ -182,21 +181,21 @@ export default function ShareButton({
         <div
           role="dialog"
           aria-label="Compartir este gráfico como imagen"
-          className="absolute right-0 top-[calc(100%+8px)] z-40 w-64 origin-top-right rounded-xl border border-line bg-surface p-3 shadow-overlay transition-[opacity,transform] duration-150 ease-[var(--ease-out-strong)] starting:scale-[0.96] starting:opacity-0"
+          className="ventana right-0 w-64"
         >
           {/* La vista previa es un data:URL generado localmente, no un asset. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
             src={image.dataUrl}
             alt={`Vista previa de la imagen generada: ${title}`}
-            className="max-h-44 w-full rounded-lg border border-line bg-canvas object-contain"
+            className="max-h-44 w-full border border-line bg-canvas object-contain"
           />
           <div className="mt-2.5 space-y-1.5">
             <button
               type="button"
               autoFocus
               onClick={() => downloadImage(image, filename)}
-              className={`${actionClass} bg-primary text-white hover:bg-primary-hover`}
+              className={actionClass}
             >
               Descargar PNG
             </button>
@@ -204,7 +203,7 @@ export default function ShareButton({
               type="button"
               onClick={onTvPlate}
               disabled={tvPhase === "working"}
-              className={`${actionClass} border border-line text-ink-soft hover:border-celeste hover:text-primary disabled:opacity-60`}
+              className={`${actionClass} hueco`}
             >
               {tvPhase === "working"
                 ? "Generando placa…"
@@ -216,22 +215,22 @@ export default function ShareButton({
               <button
                 type="button"
                 onClick={onCopy}
-                className={`${actionClass} border border-line text-ink-soft hover:border-celeste hover:text-primary`}
+                className={`${actionClass} hueco`}
               >
-                {copied ? "Copiada ✓" : "Copiar al portapapeles"}
+                {copied ? "Copiada" : "Copiar al portapapeles"}
               </button>
             ) : null}
             {canShareImage(image, filename) ? (
               <button
                 type="button"
                 onClick={() => shareImage(image, filename, `${title} · realidad.uy`)}
-                className={`${actionClass} border border-line text-ink-soft hover:border-celeste hover:text-primary`}
+                className={`${actionClass} hueco`}
               >
                 Compartir…
               </button>
             ) : null}
           </div>
-          <p className="mt-2 text-[11px] leading-snug text-ink-faint">
+          <p className="mt-2 text-sm leading-snug text-ink-faint">
             La imagen incluye el título, la fuente y el período del dato.
           </p>
         </div>

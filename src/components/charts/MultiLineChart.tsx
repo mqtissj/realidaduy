@@ -11,7 +11,9 @@ import {
   YAxis,
 } from "recharts";
 import { formatNumber, formatValue } from "@/lib/format";
-import { MAX_DOTS } from "./LineChart";
+
+/** Hasta cuántos puntos se marca cada dato (más, en una serie mensual larga, es ruido). */
+const MAX_DOTS = 40;
 
 export interface LineSeries {
   key: string;
@@ -26,7 +28,7 @@ export interface LineSeries {
 /**
  * Varias series sobre el mismo eje (total, hombres, mujeres). Cada línea se
  * distingue por color y trazo, y la leyenda de arriba la nombra: nunca solo
- * color. Los mismos datos están en la tabla "Ver datos".
+ * color. Los mismos datos están en la tabla de abajo.
  */
 export default function MultiLineChart({
   series,
@@ -50,7 +52,7 @@ export default function MultiLineChart({
   const values = series.flatMap((s) => s.points.map((p) => p.y));
   const [min, max] = [Math.min(...values), Math.max(...values)];
   const pad = Math.max((max - min) * 0.1, 0.5);
-  // Mismo comportamiento que LineChart: Escape cierra el cartel (WCAG 1.4.13).
+  // Escape cierra el cartel sin mover el mouse (WCAG 1.4.13).
   const [tipHidden, setTipHidden] = useState(false);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -61,7 +63,7 @@ export default function MultiLineChart({
   }, []);
   return (
     <div>
-      <ul aria-hidden className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-sm text-ink-soft">
+      <ul aria-hidden className="mb-2 flex flex-wrap gap-x-5 gap-y-1 text-ink-soft">
         {series.map((s) => (
           <li key={s.key} className="inline-flex items-center gap-1.5">
             <svg width="22" height="8" viewBox="0 0 22 8">
@@ -92,15 +94,15 @@ export default function MultiLineChart({
             <CartesianGrid stroke="var(--color-line)" vertical={false} />
             <XAxis
               dataKey="x"
-              tick={{ fill: "var(--color-ink-faint)", fontSize: 12 }}
+              tick={{ fill: "var(--color-ink-soft)", fontSize: 13 }}
               tickLine={false}
-              axisLine={{ stroke: "var(--color-line)" }}
+              axisLine={{ stroke: "var(--color-control-line)" }}
               minTickGap={32}
             />
             <YAxis
               width={52}
               domain={[Math.floor(min - pad), Math.ceil(max + pad)]}
-              tick={{ fill: "var(--color-ink-faint)", fontSize: 12 }}
+              tick={{ fill: "var(--color-ink-soft)", fontSize: 13 }}
               tickLine={false}
               axisLine={false}
               tickFormatter={(v: number) =>
@@ -115,10 +117,10 @@ export default function MultiLineChart({
                 series.find((s) => s.key === name)?.label ?? String(name),
               ]}
               contentStyle={{
-                borderRadius: 10,
+                borderRadius: "var(--radius-ui)",
                 border: "1px solid var(--color-line)",
-                boxShadow: "var(--shadow-card)",
-                fontSize: 13,
+                boxShadow: "var(--shadow-overlay)",
+                fontSize: 14,
                 fontFamily: "var(--font-body)",
               }}
             />
