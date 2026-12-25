@@ -1,24 +1,25 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { activeIndicators } from "@/data/dictionary";
 import { departments, getDepartmentBySlug } from "@/data/territories";
-import { hasData, indicatorsForLevel } from "@/lib/data";
+import { territoryMetrics } from "@/lib/data/charts";
 import { SITE_NAME } from "@/lib/site";
-import MetricCard from "@/components/charts/MetricCard";
+import FactRow from "@/components/charts/FactRow";
 import EducacionTerciaria from "@/components/educacion/EducacionTerciaria";
 import EstudianAfuera from "@/components/educacion/EstudianAfuera";
 import IngresosSede from "@/components/educacion/IngresosSede";
 import MediaSuperior from "@/components/educacion/MediaSuperior";
 
+/** Los indicadores de educación que se publican por departamento. */
+const EDUCATION = new Set(activeIndicators.filter((i) => i.subCategory === "educacion").map((i) => i.slug));
+const METRICS = territoryMetrics(departments).filter((m) => EDUCATION.has(m.slug));
+
 export function generateStaticParams() {
   return departments.map((d) => ({ slug: d.slug }));
 }
 
-export async function generateMetadata({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}): Promise<Metadata> {
+export async function generateMetadata({ params }: { params: Promise<{ slug: string }> }): Promise<Metadata> {
   const { slug } = await params;
   const dept = getDepartmentBySlug(slug);
   if (!dept) return {};
@@ -27,58 +28,54 @@ export async function generateMetadata({
     title: `Educación en ${dept.name}`,
     description,
     alternates: { canonical: `/departamentos/${dept.slug}/educacion` },
-    openGraph: { title: `Educación en ${dept.name} · ${SITE_NAME}`, description, url: `/departamentos/${dept.slug}/educacion` },
+    openGraph: {
+      title: `Educación en ${dept.name} · ${SITE_NAME}`,
+      description,
+      url: `/departamentos/${dept.slug}/educacion`,
+    },
   };
 }
 
 /** Panel de educación de un departamento, aparte de los indicadores generales. */
-export default async function EducacionDepartamento({
-  params,
-}: {
-  params: Promise<{ slug: string }>;
-}) {
+export default async function EducacionDepartamento({ params }: { params: Promise<{ slug: string }> }) {
   const { slug } = await params;
   const dept = getDepartmentBySlug(slug);
   if (!dept) notFound();
-  const ids = indicatorsForLevel("departamento")
-    .filter((i) => i.subCategory === "educacion" && hasData(i.id, dept.id))
-    .map((i) => i.id);
+  const metrics = METRICS.filter((m) => m.values[dept.id] !== undefined);
+  const sources = [...new Set(metrics.map((m) => m.source.name))];
 
   return (
-    <div className="mx-auto max-w-6xl px-4 py-8 md:px-6 md:py-10">
-      <nav aria-label="Miga de pan" className="text-sm text-ink-faint">
-        <Link className="hover:text-primary" href="/departamentos">
-          Departamentos
-        </Link>{" "}
-        /{" "}
-        <Link className="hover:text-primary" href={`/departamentos/${dept.slug}`}>
-          {dept.name}
-        </Link>{" "}
-        / <span className="text-ink-soft">Educación</span>
-      </nav>
-      <h1 className="mt-2 font-display text-4xl font-bold md:text-5xl">Educación en {dept.name}</h1>
-      <p className="mt-2 max-w-2xl text-ink-soft">
-        Qué se estudia en {dept.name}, de dónde vienen sus estudiantes universitarios y qué carreras van
-        a buscar a otros departamentos.
-      </p>
-
-      {ids.length > 0 ? (
-        <section aria-labelledby="resumen-educacion" className="mt-8">
-          <h2 id="resumen-educacion" className="font-display text-2xl font-bold">
-            En números
-          </h2>
-          <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {ids.map((id) => (
-              <MetricCard key={id} indicatorId={id} territoryId={dept.id} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
+    <>
+      <section className="ancho sec arriba" aria-labelledby="titulo">
+        <nav className="miga" aria-label="Estás en">
+          <Link href="/departamentos">Departamentos</Link>
+          <span aria-hidden="true">/</span>
+          <Link href={`/departamentos/${dept.slug}`}>{dept.name}</Link>
+        </nav>
+        <h1 id="titulo">Educación en {dept.name}</h1>
+        <p className="intro">
+          Qué se estudia en {dept.name}, de dónde vienen sus estudiantes universitarios y qué carreras van a buscar a
+          otros departamentos.
+        </p>
+        {metrics.length ? (
+          <>
+            <h2 className="mt-9">En números</h2>
+            <p className="intro">
+              La raya negra es el valor del país, cuando existe. La barra entera sería el departamento más alto.
+            </p>
+            <ul className="datos">
+              {metrics.map((m) => (
+                <FactRow key={m.slug} metric={m} territories={[{ ...dept, tone: "hoy" }]} showCountry />
+              ))}
+            </ul>
+            <p className="fuente mt-4">Fuentes: {new Intl.ListFormat("es-UY").format(sources)}.</p>
+          </>
+        ) : null}
+      </section>
       <EducacionTerciaria dept={dept} />
       <IngresosSede dept={dept} />
       <EstudianAfuera dept={dept} />
       <MediaSuperior dept={dept} />
-    </div>
+    </>
   );
 }

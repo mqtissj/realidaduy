@@ -742,6 +742,15 @@ a.da-n:hover {
   box-shadow: inset 5px 0 0 var(--color-celeste-deep);
 }
 
+.elegir.cmp-c select:not(.vacio) {
+  border-color: var(--color-celeste);
+  box-shadow: inset 5px 0 0 var(--color-celeste);
+}
+
+.cmp-g .cuadro {
+  margin-top: 1.25rem;
+}
+
 /* Fuentes */
 .formas {
   display: grid;
@@ -809,8 +818,95 @@ a.da-n:hover {
   margin-top: 3px;
 }
 
+.tipos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 28px 64px;
+  margin-top: 1.5rem;
+}
+
+.tipos dt {
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.tipos dt a {
+  color: var(--color-primary);
+  text-decoration: underline;
+  text-decoration-color: var(--color-celeste);
+  text-underline-offset: 3px;
+}
+
+.tipos dt span {
+  margin-left: 0;
+}
+
+.tipos dd {
+  color: var(--color-ink-soft);
+}
+
+.pasos {
+  counter-reset: paso;
+  max-width: 46em;
+  margin-top: 1.25rem;
+}
+
+.pasos li {
+  counter-increment: paso;
+  display: grid;
+  grid-template-columns: 2.2rem minmax(0, 1fr);
+  align-items: baseline;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.pasos li::before {
+  content: counter(paso);
+  font: 700 1.4rem/1 var(--font-display);
+  color: var(--color-primary);
+}
+
+.descargas {
+  margin-top: 1rem;
+}
+
+.descargas li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px 40px;
+  align-items: center;
+  padding: 18px 0;
+  border-bottom: 1px solid var(--color-line);
+}
+
+.descargas h3 {
+  font-size: 1.25rem;
+}
+
+.descargas li > div {
+  max-width: 46em;
+}
+
+.descargas .fuente {
+  margin-top: 4px;
+}
+
 .lista-mas {
   margin-top: 1.5rem;
+}
+
+.lista-mas li {
+  max-width: 44em;
+}
+
+.lista-mas li:not(:has(a)) {
+  padding: 9px 0;
+}
+
+.lista-mas small {
+  display: block;
+  font: 400 1.05rem/1.4 var(--font-body);
+  color: var(--color-ink-soft);
 }
 
 .lista-mas a {
@@ -855,6 +951,9 @@ a.da-n:hover {
   .preguntas,
   .fuentes {
     columns: 1;
+  }
+  .tipos {
+    grid-template-columns: minmax(0, 1fr);
   }
   .deptos {
     grid-template-columns: repeat(3, 1fr);

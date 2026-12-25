@@ -190,6 +190,29 @@
   outline-offset: 6px;
 }
 
+/* La leyenda de varias líneas, con el número de cada una */
+.grupo-l {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 20px;
+  color: var(--color-ink-soft);
+}
+
+.grupo-l > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.grupo-l > b {
+  min-width: 5.2em;
+}
+
+.grupo-l b {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
 /* Barras: un renglón por cosa. --n es el ancho del nombre; --cola, el lugar para
    el número de la barra más larga; --t, la columna de números cuando van antes. */
 .filas {

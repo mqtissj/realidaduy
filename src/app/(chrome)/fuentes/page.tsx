@@ -1,31 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { sources } from "@/data/sources";
 import { dictionary } from "@/data/dictionary";
-import { getSource } from "@/data/sources";
+import { getSource, sources } from "@/data/sources";
+import ReadingGuide from "@/components/charts/ReadingGuide";
 import { StatusBadge } from "@/components/ui/Badge";
-import {
-  CATALOGO_NACIONAL,
-  LICENCIA_DAG,
-  catalogDatasetUrl,
-  catalogDatasets,
-} from "@/data/catalogo";
+import DataTable from "@/components/ui/DataTable";
+import { CATALOGO_NACIONAL, LICENCIA_DAG, catalogDatasetUrl, catalogDatasets } from "@/data/catalogo";
+import type { DataStatus } from "@/lib/types";
 import { LIMITES_DEPARTAMENTOS_URL, LIMITES_MUNICIPIOS_URL } from "@/data/limites";
-import TableWrap from "@/components/ui/TableWrap";
+import { noDash } from "@/lib/frases";
 
 export const metadata: Metadata = {
   title: "Fuentes y metodología",
   description:
-    "De dónde salen los datos de realidad.uy: organismos oficiales, diccionario de indicadores, tipos de dato y proceso de validación.",
+    "Cómo leer los gráficos de realidad.uy y de dónde salen los datos: organismos oficiales, diccionario de indicadores, tipos de dato y proceso de validación.",
 };
 
 const LEVEL_LABEL: Record<string, string> = {
   pais: "País",
-  departamento: "Depto.",
+  departamento: "Departamento",
   municipio: "Municipio",
 };
 
 const SECCIONES = [
+  { id: "leer", label: "Cómo leer" },
   { id: "organismos", label: "Organismos" },
   { id: "catalogo", label: "Datos abiertos" },
   { id: "tipos", label: "Tipos de dato" },
@@ -36,13 +34,30 @@ const SECCIONES = [
   { id: "geo", label: "Límites" },
 ];
 
-const link = "font-semibold text-primary underline decoration-line underline-offset-2 hover:decoration-primary";
+const TIPOS: { status: DataStatus; text: string }[] = [
+  {
+    status: "OFFICIAL",
+    text: "Publicado por el organismo oficial competente, sin transformación.",
+  },
+  {
+    status: "CALCULATED",
+    text: "Derivado de datos oficiales con una fórmula documentada (por ejemplo, tasa de homicidios = víctimas ÷ población censal × 100.000).",
+  },
+  {
+    status: "SECONDARY",
+    text: "Fuente internacional que reproduce o estima datos del país (Banco Mundial). Solo para evolución histórica, nunca para titulares si existe dato oficial.",
+  },
+  {
+    status: "UNAVAILABLE",
+    text: "No existe dato público para ese territorio o período: la plataforma lo dice en lugar de estimar.",
+  },
+];
 
 const REGLAS_COMPARACION = [
   "Solo se comparan períodos de la misma granularidad: mes con mes, trimestre con trimestre, semestre con semestre y año con año. Una estimación semestral nunca se compara con el año completo.",
   "Un semestre se compara, por defecto, con el mismo semestre del año anterior, porque el indicador puede tener un componente estacional. Si el lector elige dos semestres distintos del año, el comparador lo avisa.",
   "Cuando un organismo cambia la metodología, el dato que estrena la medición nueva queda marcado y el sitio no calcula la diferencia contra los anteriores.",
-  "Cada indicador afectado por un cambio de metodología lo dice a la vista, en su página, bajo «Ojo al comparar»: qué cambió y desde cuándo.",
+  "Cada indicador afectado por un cambio de metodología lo dice a la vista, en su página, bajo “Ojo al comparar”: qué cambió y desde cuándo.",
 ];
 
 const PASOS_VALIDACION = [
@@ -57,310 +72,210 @@ const PASOS_VALIDACION = [
 
 export default function FuentesPage() {
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 md:px-6 md:py-12">
-      <p className="text-xs font-bold uppercase tracking-[0.18em] text-ink-faint">
-        Transparencia
-      </p>
-      <h1 className="mt-2 font-display text-3xl font-bold md:text-4xl">
-        Fuentes y metodología
-      </h1>
-      <p className="mt-3 max-w-2xl text-ink-soft">
-        Ningún dato de esta plataforma es propio: todo proviene de fuentes públicas
-        identificadas. Acá está el detalle de cada organismo, cada indicador y cómo se
-        valida un dato antes de publicarse.
-      </p>
-
-      <nav aria-label="Secciones de esta página" className="mt-6 flex flex-wrap gap-2">
-        {SECCIONES.map((s) => (
-          <a
-            key={s.id}
-            href={`#${s.id}`}
-            className="pressable rounded-full border border-line bg-surface px-3.5 py-1.5 text-sm font-semibold text-ink-soft transition-colors hover:border-celeste hover:text-primary"
-          >
-            {s.label}
-          </a>
-        ))}
-      </nav>
-
-      {/* Organismos */}
-      <section aria-labelledby="organismos-titulo" className="mt-12 scroll-mt-20" id="organismos">
-        <h2 id="organismos-titulo" className="font-display text-2xl font-bold">Organismos fuente</h2>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          {sources.map((s) => (
-            <article
-              key={s.id}
-              className="group flex flex-col rounded-2xl border border-line bg-surface p-5 shadow-card transition-all duration-200 hover:-translate-y-0.5 hover:border-celeste"
-            >
-              <div className="flex items-start justify-between gap-3">
-                <span className="rounded-lg bg-primary-soft px-2.5 py-1 font-display text-xs font-bold uppercase tracking-wide text-primary">
-                  {s.shortName}
-                </span>
-                {s.type === "international" ? (
-                  <span className="text-[11px] font-bold uppercase tracking-wide text-ink-faint">
-                    Fuente secundaria
-                  </span>
-                ) : null}
-              </div>
-              <h3 className="mt-3 font-display text-lg font-bold leading-snug">{s.name}</h3>
-              <p className="mt-1.5 flex-1 text-sm text-ink-soft">{s.provides}</p>
-              <a
-                className="pressable mt-4 inline-block self-start rounded-lg text-sm font-semibold text-primary group-hover:underline"
-                href={s.url}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Sitio oficial ↗
-              </a>
-            </article>
+    <>
+      <section className="ancho sec arriba" aria-labelledby="leer">
+        <h1 id="leer">Cómo leer los gráficos</h1>
+        <p className="intro">Son tres, siempre los mismos, y tienen escritos los números que importan.</p>
+        <nav className="seg nivel" aria-label="Secciones de esta página">
+          {SECCIONES.map((s) => (
+            <a key={s.id} href={`#${s.id}`}>
+              {s.label}
+            </a>
           ))}
-        </div>
+        </nav>
+        <ReadingGuide />
       </section>
 
-      {/* Catálogo Nacional de Datos Abiertos */}
-      <section aria-labelledby="catalogo-titulo" className="mt-12 scroll-mt-20" id="catalogo">
-        <h2 id="catalogo-titulo" className="font-display text-2xl font-bold">
-          Conjuntos del Catálogo Nacional de Datos Abiertos
-        </h2>
-        <p className="mt-2 max-w-2xl text-sm text-ink-soft">
-          Estos conjuntos están publicados en el{" "}
-          <a className={link} href={CATALOGO_NACIONAL.url} target="_blank" rel="noopener noreferrer">
-            {CATALOGO_NACIONAL.name}
-          </a>{" "}
-          y se usan bajo la{" "}
-          <a className={link} href={LICENCIA_DAG.url} target="_blank" rel="noopener noreferrer">
-            {LICENCIA_DAG.name}
-          </a>
-          . Cada dato del sitio que sale de uno de ellos cita el conjunto con su nombre y un
-          enlace a su página en el catálogo.
+      <section className="ancho sec" aria-labelledby="organismos">
+        <h2 id="organismos">{sources.length} fuentes, todas públicas</h2>
+        <p className="intro">
+          Ningún dato de esta plataforma es propio: todo sale de organismos que lo publican. Acá está el detalle de cada
+          uno, de cada indicador y de cómo se revisa un dato antes de publicarlo.
         </p>
-        <ul className="mt-4 grid gap-4 md:grid-cols-3">
-          {catalogDatasets.map((d) => (
-            <li key={d.id} className="rounded-2xl border border-line bg-surface p-5 shadow-card">
-              <a
-                className="block font-display text-base font-bold leading-snug text-ink underline decoration-line underline-offset-2 hover:decoration-primary"
-                href={catalogDatasetUrl(d)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                {d.title}
+        <ul className="fuentes">
+          {sources.map((s) => (
+            <li key={s.id}>
+              <a href={s.url} target="_blank" rel="noopener noreferrer">
+                {noDash(s.name)}
               </a>
-              <p className="mt-1 text-xs font-bold uppercase tracking-wide text-ink-faint">
-                {d.organization}
+              <p>
+                {s.type === "international" ? "Fuente secundaria. " : ""}
+                {noDash(s.provides).replace("→", " a ")}
               </p>
-              <p className="mt-1.5 text-sm text-ink-soft">{d.usedFor}</p>
             </li>
           ))}
         </ul>
       </section>
 
-      {/* Tipos de dato */}
-      <section aria-labelledby="tipos-titulo" className="mt-12 scroll-mt-20" id="tipos">
-        <h2 id="tipos-titulo" className="font-display text-2xl font-bold">Tipos de dato</h2>
-        <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-          Cada observación declara qué clase de dato es; la etiqueta aparece junto a la
-          cifra en toda la plataforma.
+      <section className="ancho sec" aria-labelledby="catalogo">
+        <h2 id="catalogo">Lo que sale del Catálogo Nacional de Datos Abiertos</h2>
+        <p className="intro">
+          Estos conjuntos están publicados en el{" "}
+          <a href={CATALOGO_NACIONAL.url} target="_blank" rel="noopener noreferrer">
+            {CATALOGO_NACIONAL.name}
+          </a>{" "}
+          y se usan bajo la{" "}
+          <a href={LICENCIA_DAG.url} target="_blank" rel="noopener noreferrer">
+            {LICENCIA_DAG.name}
+          </a>
+          . Cada dato del sitio que sale de uno de ellos cita el conjunto con su nombre y un enlace a su página en el
+          catálogo.
         </p>
-        <dl className="mt-4 grid gap-3 md:grid-cols-2">
-          <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-            <dt><StatusBadge status="OFFICIAL" /></dt>
-            <dd className="mt-2 text-sm text-ink-soft">
-              Publicado por el organismo oficial competente, sin transformación.
-            </dd>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-            <dt><StatusBadge status="CALCULATED" /></dt>
-            <dd className="mt-2 text-sm text-ink-soft">
-              Derivado de datos oficiales con una fórmula documentada (p. ej. tasa de
-              homicidios = víctimas ÷ población censal × 100.000).
-            </dd>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-            <dt><StatusBadge status="SECONDARY" /></dt>
-            <dd className="mt-2 text-sm text-ink-soft">
-              Fuente internacional que reproduce o estima datos del país (Banco Mundial).
-              Solo para evolución histórica, nunca para titulares si existe dato oficial.
-            </dd>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-4 shadow-card">
-            <dt><StatusBadge status="UNAVAILABLE" /></dt>
-            <dd className="mt-2 text-sm text-ink-soft">
-              No existe dato público para ese territorio o período: la plataforma lo dice
-              en lugar de estimar.
-            </dd>
-          </div>
+        <ul className="fuentes">
+          {catalogDatasets.map((d) => (
+            <li key={d.id}>
+              <a href={catalogDatasetUrl(d)} target="_blank" rel="noopener noreferrer">
+                {noDash(d.title)}
+              </a>
+              <p>
+                {noDash(d.organization)}. {noDash(d.usedFor)}
+              </p>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <section className="ancho sec" aria-labelledby="tipos">
+        <h2 id="tipos">Tipos de dato</h2>
+        <p className="intro">
+          Cada dato declara de qué clase es. La etiqueta aparece al lado de la cifra en la página del indicador.
+        </p>
+        <dl className="tipos">
+          {TIPOS.map((t) => (
+            <div key={t.status}>
+              <dt>
+                <StatusBadge status={t.status} />
+              </dt>
+              <dd>{t.text}</dd>
+            </div>
+          ))}
         </dl>
       </section>
 
-      {/* Diccionario */}
-      <section aria-labelledby="diccionario-titulo" className="mt-12 scroll-mt-20" id="diccionario">
-        <h2 id="diccionario-titulo" className="font-display text-2xl font-bold">Diccionario de indicadores</h2>
-        <p className="mt-1 max-w-2xl text-sm text-ink-soft">
-          Los {dictionary.filter((i) => i.status === "active").length} indicadores activos y
-          los que están en preparación. Cada uno tiene su página con definición, metodología
-          y ranking.
+      <section className="ancho sec" aria-labelledby="diccionario">
+        <h2 id="diccionario">Diccionario de indicadores</h2>
+        <p className="intro mb-5">
+          Los {dictionary.filter((i) => i.status === "active").length} indicadores activos
+          {dictionary.some((i) => i.status !== "active") ? " y los que están en preparación" : ""}. Cada uno tiene su
+          página, con la definición y la metodología.
         </p>
-        <TableWrap label="Diccionario de indicadores" className="mt-4">
-          <table className="tabla min-w-[680px]">
-            <caption className="sr-only">Diccionario de indicadores de la plataforma</caption>
-            <thead>
-              <tr>
-                <th scope="col">Indicador</th>
-                <th scope="col">Unidad</th>
-                <th scope="col">Fuente</th>
-                <th scope="col">Frecuencia</th>
-                <th scope="col">Nivel</th>
-                <th scope="col">Estado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {dictionary.map((i) => (
-                <tr key={i.id}>
-                  <td>{i.name}</td>
-                  <td>{i.unit}</td>
-                  <td>{getSource(i.sourceId)?.shortName}</td>
-                  <td>{i.periodicity}</td>
-                  <td>
-                    <span className="text-xs text-ink-soft">
-                      {i.geographicLevel.map((l) => LEVEL_LABEL[l]).join(" · ")}
-                    </span>
-                  </td>
-                  <td>
-                    {i.status === "active" ? (
-                      <span className="inline-block rounded-full bg-primary-soft px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-primary">
-                        Activo
-                      </span>
-                    ) : (
-                      <span className="inline-block rounded-full border border-dashed border-line px-2.5 py-0.5 text-[11px] font-bold uppercase tracking-wide text-ink-faint">
-                        En preparación
-                      </span>
-                    )}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </TableWrap>
+        <DataTable
+          tall
+          caption="Diccionario de indicadores de la plataforma"
+          head={["Indicador", "Unidad", "Fuente", "Frecuencia", "Nivel", "Estado"]}
+          textColumns={[1, 2, 3, 4, 5]}
+          rows={dictionary.map((i) => ({
+            key: i.id,
+            cells: [
+              i.status === "active" ? (
+                <Link key="n" href={`/indicadores/${i.slug}`}>
+                  {i.name}
+                </Link>
+              ) : (
+                i.name
+              ),
+              i.unit,
+              getSource(i.sourceId)?.shortName,
+              i.periodicity,
+              i.geographicLevel.map((l) => LEVEL_LABEL[l]).join(", "),
+              i.status === "active" ? "Activo" : "En preparación",
+            ],
+          }))}
+        />
       </section>
 
-      {/* Validación */}
-      <section aria-labelledby="validacion-titulo" className="mt-12 scroll-mt-20" id="validacion">
-        <h2 id="validacion-titulo" className="font-display text-2xl font-bold">
-          ¿Cómo se valida un dato antes de publicarse?
-        </h2>
-        <ol className="mt-5 space-y-0">
-          {PASOS_VALIDACION.map((paso, i) => (
-            <li key={i} className="relative flex gap-4 pb-5 last:pb-0">
-              {i < PASOS_VALIDACION.length - 1 ? (
-                <span
-                  aria-hidden
-                  className="absolute left-[15px] top-8 h-[calc(100%-2rem)] w-px bg-line"
-                />
-              ) : null}
-              <span className="tnum z-10 flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-line bg-surface font-display text-sm font-bold text-primary shadow-card">
-                {i + 1}
-              </span>
-              <p className="pt-1 text-sm text-ink-soft">{paso}</p>
-            </li>
+      <section className="ancho sec" aria-labelledby="validacion">
+        <h2 id="validacion">¿Cómo se valida un dato antes de publicarse?</h2>
+        <ol className="pasos">
+          {PASOS_VALIDACION.map((paso) => (
+            <li key={paso}>{paso}</li>
           ))}
         </ol>
       </section>
 
-      {/* Comparabilidad */}
-      <section aria-labelledby="comparabilidad-titulo" className="mt-12 scroll-mt-20" id="comparabilidad">
-        <h2 id="comparabilidad-titulo" className="font-display text-2xl font-bold">
-          ¿Cómo se comparan datos de distintos períodos?
-        </h2>
-        <ul className="mt-4 max-w-3xl list-disc space-y-2 pl-5 text-sm text-ink-soft">
-          {REGLAS_COMPARACION.map((r) => (
-            <li key={r}>{r}</li>
-          ))}
-        </ul>
-        <h3 className="mt-6 font-display text-lg font-bold">Cambios de metodología registrados</h3>
-        <dl className="mt-3 grid gap-3 md:grid-cols-2">
+      <section className="ancho sec" aria-labelledby="comparabilidad">
+        <h2 id="comparabilidad">¿Cómo se comparan datos de distintos períodos?</h2>
+        <div className="prosa mt-4">
+          <ul>
+            {REGLAS_COMPARACION.map((r) => (
+              <li key={r}>{r}</li>
+            ))}
+          </ul>
+        </div>
+        <h3 className="mt-9">Cambios de metodología registrados</h3>
+        <dl className="tipos">
           {dictionary
             .filter((i) => i.status === "active" && i.comparability)
             .map((i) => (
-              <div key={i.id} className="rounded-2xl border border-line bg-surface p-4">
+              <div key={i.id}>
                 <dt>
-                  <Link className={link} href={`/indicadores/${i.slug}`}>
-                    {i.name}
-                  </Link>
+                  <Link href={`/indicadores/${i.slug}`}>{i.name}</Link>
                 </dt>
-                <dd className="mt-1 text-sm text-ink-soft">{i.comparability}</dd>
+                <dd>{noDash(i.comparability!)}</dd>
               </div>
             ))}
         </dl>
       </section>
 
-      {/* Revisión externa */}
-      <section aria-labelledby="revision-titulo" className="mt-12 scroll-mt-20" id="revision">
-        <h2 id="revision-titulo" className="font-display text-2xl font-bold">Revisión metodológica externa</h2>
-        <p className="mt-3 max-w-3xl text-sm text-ink-soft">
-          En octubre de 2026 la Unidad de Métodos y Acceso a Datos (UMAD) de la Facultad de Ciencias Sociales
-          de la Universidad de la República revisó, a pedido de la plataforma, tres decisiones metodológicas y
-          las consideró razonables:
-        </p>
-        <ol className="mt-3 max-w-3xl list-decimal space-y-2 pl-5 text-sm text-ink-soft">
-          <li>
-            Mostrar notas metodológicas visibles que avisen de los cambios de metodología y de lo que implican
-            para comparar entre años.
-          </li>
-          <li>
-            Comparar los indicadores semestrales solo con otros semestres, porque pueden tener un componente
-            estacional.
-          </li>
-          <li>
-            Tomar 2022 como año de referencia de la esperanza de vida por departamento (el promedio 2021–2023
-            que publica el INE).
-          </li>
-        </ol>
-        <p className="mt-3 max-w-3xl text-sm text-ink-soft">
-          La revisión no hace a la UMAD responsable de los datos: cada cifra sigue siendo responsabilidad del
-          organismo que la produce y su presentación, de esta plataforma.
-        </p>
-      </section>
-
-      {/* Límites territoriales */}
-      <section aria-labelledby="geo-titulo" className="mt-12 scroll-mt-20" id="geo">
-        <h2 id="geo-titulo" className="font-display text-2xl font-bold">Límites territoriales</h2>
-        <div className="mt-4 grid gap-4 md:grid-cols-2">
-          <div className="rounded-2xl border border-line bg-surface p-5 shadow-card">
-            <h3 className="font-display text-base font-bold">19 departamentos</h3>
-            <p className="mt-1.5 text-sm text-ink-soft">
-              <a className={link} href={LIMITES_DEPARTAMENTOS_URL} target="_blank" rel="noopener noreferrer">
-                GeoJSON oficial de IDE Uruguay / Servicio Geográfico Militar
-              </a>
-              , que se publicó en el Catálogo Nacional bajo la {LICENCIA_DAG.name}. El
-              conjunto ya no aparece en el listado del catálogo, pero el archivo sigue
-              publicado. Geometría simplificada para la web: no usar para fines catastrales.
-            </p>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-5 shadow-card">
-            <h3 className="font-display text-base font-bold">8 municipios de Montevideo</h3>
-            <p className="mt-1.5 text-sm text-ink-soft">
-              Derivados de la cartografía censal del INE (Censo 2023) agrupando los Centros
-              Comunales Zonales según la correspondencia oficial de la Intendencia. El
-              shapefile oficial de la IM estaba dañado en su servidor al momento de la
-              ingesta (25/08/2026, documentado en el repositorio).
-            </p>
-          </div>
-          <div className="rounded-2xl border border-line bg-surface p-5 shadow-card md:col-span-2">
-            <h3 className="font-display text-base font-bold">136 municipios del país</h3>
-            <p className="mt-1.5 text-sm text-ink-soft">
-              <a className={link} href={LIMITES_MUNICIPIOS_URL} target="_blank" rel="noopener noreferrer">
-                Capa oficial «Municipios» de la Dirección Nacional de Ordenamiento
-                Territorial (MVOT)
-              </a>
-              , servida por el geoserver del Ministerio de Ambiente (WFS) y actualizada al
-              18/09/2025. Construida a partir de las Series Electorales
-              2025 en cooperación entre IDEuy y la Corte Electoral (Circular Nº 12208).
-              Los municipios no cubren todo el territorio: las zonas rurales sin municipio
-              se muestran en blanco en el mapa. Geometría simplificada para la web: no usar
-              para fines catastrales.
-            </p>
-          </div>
+      <section className="ancho sec" aria-labelledby="revision">
+        <div className="prosa">
+          <h2 id="revision">Revisión metodológica externa</h2>
+          <p>
+            En octubre de 2026 la Unidad de Métodos y Acceso a Datos (UMAD) de la Facultad de Ciencias Sociales de la
+            Universidad de la República revisó, a pedido de la plataforma, tres decisiones metodológicas y las consideró
+            razonables:
+          </p>
+          <ol>
+            <li>
+              Mostrar notas metodológicas visibles que avisen de los cambios de metodología y de lo que implican para
+              comparar entre años.
+            </li>
+            <li>
+              Comparar los indicadores semestrales solo con otros semestres, porque pueden tener un componente
+              estacional.
+            </li>
+            <li>
+              Tomar 2022 como año de referencia de la esperanza de vida por departamento (el promedio 2021-2023 que
+              publica el INE).
+            </li>
+          </ol>
+          <p>
+            La revisión no hace a la UMAD responsable de los datos: cada cifra sigue siendo responsabilidad del
+            organismo que la produce y su presentación, de esta plataforma.
+          </p>
         </div>
       </section>
-    </div>
+
+      <section className="ancho sec" aria-labelledby="geo">
+        <div className="prosa">
+          <h2 id="geo">Límites territoriales</h2>
+          <h3>19 departamentos</h3>
+          <p>
+            <a href={LIMITES_DEPARTAMENTOS_URL} target="_blank" rel="noopener noreferrer">
+              GeoJSON oficial de IDE Uruguay / Servicio Geográfico Militar
+            </a>
+            , que se publicó en el Catálogo Nacional bajo la {LICENCIA_DAG.name}. El conjunto ya no aparece en el
+            listado del catálogo, pero el archivo sigue publicado. Geometría simplificada para la web: no usar para
+            fines catastrales.
+          </p>
+          <h3>8 municipios de Montevideo</h3>
+          <p>
+            Derivados de la cartografía censal del INE (Censo 2023) agrupando los Centros Comunales Zonales según la
+            correspondencia oficial de la Intendencia. El shapefile oficial de la IM estaba dañado en su servidor al
+            momento de la ingesta (25/08/2026, documentado en el repositorio).
+          </p>
+          <h3>136 municipios del país</h3>
+          <p>
+            <a href={LIMITES_MUNICIPIOS_URL} target="_blank" rel="noopener noreferrer">
+              Capa oficial “Municipios” de la Dirección Nacional de Ordenamiento Territorial (MVOT)
+            </a>
+            , servida por el geoserver del Ministerio de Ambiente (WFS) y actualizada al 18/09/2025. Construida a partir
+            de las Series Electorales 2025 en cooperación entre IDEuy y la Corte Electoral (Circular Nº 12208). Los
+            municipios no cubren todo el territorio: las zonas rurales sin municipio se muestran en blanco en el mapa.
+            Geometría simplificada para la web: no usar para fines catastrales.
+          </p>
+        </div>
+      </section>
+    </>
   );
 }

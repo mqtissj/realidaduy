@@ -179,6 +179,29 @@ export function departmentData(i: Indicator): DepartmentData | undefined {
   };
 }
 
+/** Con más puntos que estos, columnas serían un peine: va una línea. */
+const MAX_COLUMNS = 5;
+
+export type Sketch =
+  | { kind: "line" | "columns"; points: SeriesPoint[] }
+  | { kind: "map"; values: Record<string, number> };
+
+/**
+ * El dibujo chico de un indicador, para la lista y para la vista previa del link:
+ * cómo viene, si hay serie; si no, dónde más y dónde menos.
+ */
+export function sketchOf(i: Indicator): Sketch | undefined {
+  const { latest, fine, annual } = countryData(i);
+  // La serie fina, si alcanza para ver una forma; si no, la anual.
+  const points = (fine && (!annual || fine.points.length >= 12) ? fine : annual)?.points;
+  if (points) return { kind: points.length > MAX_COLUMNS ? "line" : "columns", points };
+  const departments = departmentData(i);
+  if (departments) return { kind: "map", values: departments.values };
+  return latest?.prev
+    ? { kind: "columns", points: [latest.prev, { period: latest.obs.period, value: latest.value }] }
+    : undefined;
+}
+
 export interface GroupData {
   dimension: BreakdownDimension;
   source: SourceRef;
